@@ -57,6 +57,24 @@ export const LIFECYCLE_SEGMENTS = ["LEAD", "NEW", "RECENT", "AT_RISK", "LAPSED"]
 export type LifecycleSegment = (typeof LIFECYCLE_SEGMENTS)[number];
 export const LIFECYCLE_RECENT_MONTHS = 6;      // < 6 months since last purchase → New or Recent
 export const LIFECYCLE_LAPSED_MIN_MONTHS = 12; // ≥ 12 months (or never) → Lapsed; 6–12 → At Risk
+/**
+ * Lifecycle windows are whole IST calendar days: "Recent" = a purchase ON OR AFTER the same date
+ * 6 months ago (today 29 Nov → from 29 May), "At Risk" = on/after the date 12 months ago. Sale dates
+ * are stored as 00:00 UTC of the bill date, so the anchor is today's IST date at 00:00 UTC.
+ * SQL form of that anchor (a plain string so this file stays client-safe; wrap in Prisma.raw):
+ */
+export const TODAY_IST_SQL = `(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'UTC')`;
+/** JS form: the IST calendar date of `at`, as 00:00 UTC (matches how sale dates are stored). */
+export function istDay(at: Date = new Date()): Date {
+  const ist = new Date(at.getTime() + 330 * 60_000);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+}
+/** `day` minus n calendar months (UTC, clamped like Postgres: 31 Mar − 1 month = 28/29 Feb). */
+export function minusMonthsUTC(day: Date, n: number): Date {
+  const y = day.getUTCFullYear(), m = day.getUTCMonth() - n, d = day.getUTCDate();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last)));
+}
 
 /** Human title for the lifecycle dimension (user-chosen). */
 export const LIFECYCLE_TITLE = "Lifecycle";
@@ -94,14 +112,16 @@ export function valueSegmentOf(spend: number | null | undefined): ValueSegment {
  *   6–12 months since last → At Risk · 12+ (or never) → Lapsed.
  */
 export function lifecycleSegmentOf(
-  monthsSinceLast: number | null | undefined,
-  monthsSinceFirst?: number | null | undefined,
+  lastPurchase: Date | null | undefined,
+  firstPurchase: Date | null | undefined,
+  asofDay: Date = istDay(),
 ): LifecycleSegment {
-  if (monthsSinceLast == null) return "LEAD"; // never purchased → a lead, not lapsed
-  if (monthsSinceLast < LIFECYCLE_RECENT_MONTHS) {
-    return monthsSinceFirst != null && monthsSinceFirst < LIFECYCLE_RECENT_MONTHS ? "NEW" : "RECENT";
+  if (lastPurchase == null) return "LEAD"; // never purchased → a lead, not lapsed
+  const recentFrom = minusMonthsUTC(asofDay, LIFECYCLE_RECENT_MONTHS);
+  if (lastPurchase >= recentFrom) {
+    return firstPurchase != null && firstPurchase >= recentFrom ? "NEW" : "RECENT";
   }
-  if (monthsSinceLast < LIFECYCLE_LAPSED_MIN_MONTHS) return "AT_RISK";
+  if (lastPurchase >= minusMonthsUTC(asofDay, LIFECYCLE_LAPSED_MIN_MONTHS)) return "AT_RISK";
   return "LAPSED";
 }
 

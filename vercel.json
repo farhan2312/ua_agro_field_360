@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/erp/sync", "schedule": "30 20 * * *" },
+    { "path": "/api/cron/segments", "schedule": "15 21 * * *" },
     { "path": "/api/cron/reviews", "schedule": "35 * * * *" }
   ]
 }

@@ -3,7 +3,7 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { segMeta, VALUE_SEGMENTS, LIFECYCLE_SEGMENTS, VALUE_HNI_MIN, VALUE_POTENTIAL_MIN, LIFECYCLE_RECENT_MONTHS, LIFECYCLE_LAPSED_MIN_MONTHS } from "@/lib/campaign-segments";
+import { segMeta, VALUE_SEGMENTS, LIFECYCLE_SEGMENTS, VALUE_HNI_MIN, VALUE_POTENTIAL_MIN, LIFECYCLE_RECENT_MONTHS, LIFECYCLE_LAPSED_MIN_MONTHS, TODAY_IST_SQL } from "@/lib/campaign-segments";
 import { inr } from "@/lib/format";
 import { cropLabel } from "@/lib/crops";
 import { tagLabel } from "@/lib/crop-pest";
@@ -82,9 +82,13 @@ function farmerConds(f: WbFilters, alias = ""): Prisma.Sql[] {
 /* ── FY-dynamic sales segmentation (value/lifecycle computed live from Sale within the selected FY) ── */
 /** FY window on any date alias + as-of date (lifecycle cutoff). `window(alias)` filters `<alias>."soldAt"`. */
 function fyBounds(fyStarts: number[]): { window: (alias: string) => Prisma.Sql; asOfSql: Prisma.Sql } {
-  if (!fyStarts.length) return { window: () => Prisma.sql`TRUE`, asOfSql: Prisma.sql`now()` };
+  // asOf = a DAY (00:00 UTC of an IST date): today, or for an FY filter the FY's last day (31 Mar) —
+  // capped at today while that FY is still running (never a future 31 March, which made a July buyer
+  // read "At Risk"). Windows are inclusive calendar days: Recent = bought on/after asOf − 6 months.
+  const today = Prisma.raw(TODAY_IST_SQL);
+  if (!fyStarts.length) return { window: () => Prisma.sql`TRUE`, asOfSql: today };
   const maxY = Math.max(...fyStarts);
-  const asOfSql = Prisma.sql`${`${maxY + 1}-04-01`}::timestamptz`;
+  const asOfSql = Prisma.sql`LEAST(${`${maxY + 1}-03-31T00:00:00Z`}::timestamptz, ${today})`;
   const window = (alias: string) => {
     const c = Prisma.raw(`${alias}."soldAt"`);
     const ors = fyStarts.map((y) => Prisma.sql`(${c} >= ${`${y}-04-01`}::timestamptz AND ${c} < ${`${y + 1}-04-01`}::timestamptz)`);
@@ -125,8 +129,8 @@ function tiersCte(f: WbFilters): Prisma.Sql {
     ${spendAgg},
     recency_agg AS (
       SELECT s."farmerId" id,
-        MAX(s."soldAt") FILTER (WHERE s."soldAt" < ${asOfSql}) last_at,
-        MIN(s."soldAt") FILTER (WHERE s."soldAt" < ${asOfSql}) first_at
+        MAX(s."soldAt") FILTER (WHERE s."soldAt" < ${asOfSql} + interval '1 day') last_at,
+        MIN(s."soldAt") FILTER (WHERE s."soldAt" < ${asOfSql} + interval '1 day') first_at
       FROM "Sale" s JOIN scoped sc ON sc.id = s."farmerId"
       WHERE s.source = 'REAL' AND s."soldAt" IS NOT NULL
       GROUP BY 1),
@@ -137,9 +141,9 @@ function tiersCte(f: WbFilters): Prisma.Sql {
       SELECT id, "storeId", "zone", spend,
         ${vsegSql} vseg,
         CASE WHEN last_at IS NULL THEN 'LAPSED'
-          WHEN last_at > ${asOfSql} - interval '${recentM} months'
-            THEN CASE WHEN first_at > ${asOfSql} - interval '${recentM} months' THEN 'NEW' ELSE 'RECENT' END
-          WHEN last_at > ${asOfSql} - interval '${lapsedM} months' THEN 'AT_RISK'
+          WHEN last_at >= ${asOfSql} - interval '${recentM} months'
+            THEN CASE WHEN first_at >= ${asOfSql} - interval '${recentM} months' THEN 'NEW' ELSE 'RECENT' END
+          WHEN last_at >= ${asOfSql} - interval '${lapsedM} months' THEN 'AT_RISK'
           ELSE 'LAPSED' END lseg
       FROM agg)`;
 }

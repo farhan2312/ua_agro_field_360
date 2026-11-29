@@ -13,7 +13,7 @@ import { recomputeSegments } from "../lib/segment-engine";
 const prisma = new PrismaClient();
 
 async function main() {
-  const asof = process.env.SEGMENT_ASOF ? new Date(`${process.env.SEGMENT_ASOF}T23:59:59Z`) : new Date();
+  const asof = process.env.SEGMENT_ASOF ? new Date(`${process.env.SEGMENT_ASOF}T12:00:00+05:30`) : new Date();
   console.log(`Anchor (ASOF) = ${asof.toISOString().slice(0, 10)}`);
   const r = await recomputeSegments({ asof, onProgress: (m) => process.stdout.write(m) });
   console.log("Value segments:", JSON.stringify(r.value));

@@ -7,7 +7,7 @@ import { getScope, type Scope } from "@/lib/scope";
 import { SPEND_TIERS } from "@/lib/spend-tiers";
 import { cropLabel } from "@/lib/crops";
 import { tagLabel } from "@/lib/crop-pest";
-import { segMeta, VALUE_SEGMENTS, LIFECYCLE_SEGMENTS, LIFECYCLE_RECENT_MONTHS, LIFECYCLE_LAPSED_MIN_MONTHS } from "@/lib/campaign-segments";
+import { segMeta, VALUE_SEGMENTS, LIFECYCLE_SEGMENTS, LIFECYCLE_RECENT_MONTHS, LIFECYCLE_LAPSED_MIN_MONTHS, TODAY_IST_SQL } from "@/lib/campaign-segments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -87,10 +87,11 @@ async function writeSalesSheets(
   const V = [...VALUE_SEGMENTS], L = [...LIFECYCLE_SEGMENTS];
   const combos = V.flatMap((v) => L.map((l) => [v, l] as const));
 
-  // ── FY-relative lifecycle: a sale line's "Lifecycle" is the stage the farmer was in AS OF that line's
-  // financial year (end-of-FY as-of), exactly like the on-screen analytics — NOT the farmer's stored
-  // current stage. Otherwise a farmer who was "New" in an old FY reads as "Lapsed" today. Built once as
-  // a (farmerId|fyStartYear → stage) map over ALL the farmer's sales (recency uses every sale). ──
+  // ── Lifecycle on sale lines. "Lifecycle" = the farmer's CURRENT stage (one tag per farmer, the same on
+  // every line, matching Farmers / clusters — refreshed nightly by /api/cron/segments). A second column
+  // carries the stage AS OF that line's financial year: as of the FY end, or as of TODAY for the FY still
+  // running (never a future 31 March). Built once as a (farmerId|fyStartYear → stage) map over ALL the
+  // farmer's sales (recency uses every sale). ──
   const RM = Prisma.raw(String(LIFECYCLE_RECENT_MONTHS)), LM = Prisma.raw(String(LIFECYCLE_LAPSED_MIN_MONTHS));
   const years = (await prisma.$queryRaw<Array<{ y: number }>>(Prisma.sql`
     SELECT DISTINCT floor(EXTRACT(YEAR FROM (sl."soldAt" - interval '3 months')))::int y
@@ -101,19 +102,19 @@ async function writeSalesSheets(
   if (years.length) {
     const lrows = await prisma.$queryRaw<Array<{ id: number; y: number; lseg: string }>>(Prisma.sql`
       WITH sf AS (SELECT f.id FROM "Farmer" f LEFT JOIN "Store" st ON st.id = f."storeId" WHERE ${fWhere}),
-      yrs AS (SELECT unnest(${years}::int[]) y),
+      yrs AS (SELECT y, LEAST(((y + 1)::text || '-03-31 00:00:00+00')::timestamptz, ${Prisma.raw(TODAY_IST_SQL)}) asof FROM unnest(${years}::int[]) y),
       agg AS (
-        SELECT s."farmerId" id, yr.y,
-          MAX(s."soldAt") FILTER (WHERE s."soldAt" < ((yr.y + 1)::text || '-04-01')::timestamptz) last_at,
-          MIN(s."soldAt") FILTER (WHERE s."soldAt" < ((yr.y + 1)::text || '-04-01')::timestamptz) first_at
+        SELECT s."farmerId" id, yr.y, yr.asof,
+          MAX(s."soldAt") FILTER (WHERE s."soldAt" < yr.asof + interval '1 day') last_at,
+          MIN(s."soldAt") FILTER (WHERE s."soldAt" < yr.asof + interval '1 day') first_at
         FROM "Sale" s JOIN sf ON sf.id = s."farmerId" CROSS JOIN yrs yr
         WHERE s.source = 'REAL' AND s."soldAt" IS NOT NULL
-        GROUP BY 1, 2)
+        GROUP BY 1, 2, 3)
       SELECT id, y,
         CASE WHEN last_at IS NULL THEN 'LAPSED'
-          WHEN last_at > ((y + 1)::text || '-04-01')::timestamptz - interval '${RM} months'
-            THEN CASE WHEN first_at > ((y + 1)::text || '-04-01')::timestamptz - interval '${RM} months' THEN 'NEW' ELSE 'RECENT' END
-          WHEN last_at > ((y + 1)::text || '-04-01')::timestamptz - interval '${LM} months' THEN 'AT_RISK'
+          WHEN last_at >= asof - interval '${RM} months'
+            THEN CASE WHEN first_at >= asof - interval '${RM} months' THEN 'NEW' ELSE 'RECENT' END
+          WHEN last_at >= asof - interval '${LM} months' THEN 'AT_RISK'
           ELSE 'LAPSED' END lseg
       FROM agg WHERE last_at IS NOT NULL`);
     for (const r of lrows) lsegByFarmerFy.set(`${r.id}|${r.y}`, r.lseg);
@@ -144,7 +145,7 @@ async function writeSalesSheets(
 
   // ── Sheet: every matching sale line (keyset-paged) ──
   const ws2 = wb.addWorksheet("Sales lines");
-  ws2.addRow(["Order No", "Date", "Financial year", "Farmer", "Mobile", "Village", "Store", "RM", "District", "Item", "Crop (this line)", "Sales crops (all)", "Visit crops (all)", "Category", "Qty", "UOM", "Base value (Rs)", "Value segment", "Lifecycle"]).commit();
+  ws2.addRow(["Order No", "Date", "Financial year", "Farmer", "Mobile", "Village", "Store", "RM", "District", "Item", "Crop (this line)", "Sales crops (all)", "Visit crops (all)", "Category", "Qty", "UOM", "Base value (Rs)", "Value segment", "Lifecycle (current)", "Lifecycle in that FY (as of FY end, or today for the current FY)"]).commit();
   let cursor = 0, lineCount = 0;
   const BATCH = 10000;
   for (;;) {
@@ -165,14 +166,13 @@ async function writeSalesSheets(
     if (!rows.length) break;
     for (const r of rows) {
       cursor = r.id; lineCount++;
-      // FY-relative stage (as of this line's FY); fall back to the stored stage if we have no sale history map.
-      const fyRel = r.fystart != null ? lsegByFarmerFy.get(`${r.fid}|${r.fystart}`) : undefined;
-      const lsegKey = fyRel ?? r.lseg;
+      // Current stage (one per farmer) + the stage as of this line's FY (falls back to current if unknown).
+      const fyRel = (r.fystart != null ? lsegByFarmerFy.get(`${r.fid}|${r.fystart}`) : undefined) ?? r.lseg;
       ws2.addRow([
         r.ordno ?? "", r.soldat ? new Date(r.soldat).toISOString().slice(0, 10) : "", r.fy ?? "",
         r.name, r.mobile ?? "", r.village ?? "", r.sid != null ? nameById.get(r.sid) ?? "" : "", r.sid != null ? rmById.get(r.sid) ?? "" : "", r.zone ?? "",
         r.item, r.crop ? cropLabel(r.crop) : "", cropsJoin(r.scrops), cropsJoin(r.vcrops), r.cat ?? "", r.qty ?? 0, r.uom ?? "",
-        Math.round(r.basic ?? 0), r.vseg ? segMeta(r.vseg).label : "", lsegKey ? segMeta(lsegKey).label : "",
+        Math.round(r.basic ?? 0), r.vseg ? segMeta(r.vseg).label : "", r.lseg ? segMeta(r.lseg).label : "", fyRel ? segMeta(fyRel).label : "",
       ]).commit();
     }
     if (rows.length < BATCH) break;

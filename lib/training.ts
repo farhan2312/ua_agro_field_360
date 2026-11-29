@@ -560,7 +560,7 @@ export const TRAINING: TrainingTopic[] = [
       { text: "Set any filters you want first — the export respects them (leave them empty to export everything). For sales, the “Sales export dates” range limits which sale lines are included.", warn: "The full sales/visit data export is for System Admins only. Everyone can still export the leaderboards on the Stores / RMs / Agri Officers tabs." },
       { text: "Choose “Sales data”, “Visit data” or “Both (sales + visits)” and press “⬇ Export”." },
       { text: "A “Preparing Excel… (size)” indicator counts up while the file streams. The whole dataset can be large, so give it a moment.", tip: "The counter going up means it’s working — don’t close the tab." },
-      { text: "The file downloads automatically: one workbook with the Value×Lifecycle matrix, every matching sale line, and a “Filters applied” sheet." },
+      { text: "The file downloads automatically: one workbook with the Value×Lifecycle matrix, every matching sale line, and a “Filters applied” sheet. Each sale line carries the farmer’s current Lifecycle (one tag per farmer, the same on every line) plus “Lifecycle in that FY” — what they were as of that year’s 31 March, or as of today for the year still running." },
     ],
     outcome: "You get a complete Excel workbook of exactly the data on screen — no row limit.",
     related: ["analytics-basics"],
@@ -823,7 +823,7 @@ export const TRAINING: TrainingTopic[] = [
     minutes: 3,
     steps: [
       { text: "Every farmer has two independent tags. The Value segment is by how much they’ve spent all-time (base price): HNI = ₹12,000+, Potential HNI = ₹8,000–12,000, Regular = under ₹8,000.", image: "farmer-detail.png" },
-      { text: "The Lifecycle is by how recently they bought: New (first purchase in the last 6 months), Recent (bought in the last 6 months and earlier too), At Risk (last bought 6–12 months ago), Lapsed (12+ months, or never)." },
+      { text: "The Lifecycle is by how recently they bought: New (first purchase in the last 6 months), Recent (bought in the last 6 months and earlier too), At Risk (last bought 6–12 months ago), Lapsed (12+ months). Months are calendar dates — on 29 Nov, “the last 6 months” means a purchase on or after 29 May. Tags are refreshed for every farmer each night, so a farmer moves from Recent to At Risk on their own as time passes." },
       { text: "The two are independent — a big spender can still be Lapsed. That’s why campaigns can be broken down by either dimension.", tip: "Anywhere you see a tag like “HNI”, hover it to read its definition." },
     ],
     outcome: "You can read any farmer’s worth and recency, and know why the two tags are separate.",

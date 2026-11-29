@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { valueSegmentOf, lifecycleSegmentOf, VALUE_HNI_MIN, VALUE_POTENTIAL_MIN } from "@/lib/campaign-segments";
+import { valueSegmentOf, lifecycleSegmentOf, istDay, VALUE_HNI_MIN, VALUE_POTENTIAL_MIN } from "@/lib/campaign-segments";
 
 /**
  * CRM segmentation engine — the single source of truth for Farmer value/lifecycle/campaign segments,
@@ -14,7 +14,6 @@ import { valueSegmentOf, lifecycleSegmentOf, VALUE_HNI_MIN, VALUE_POTENTIAL_MIN 
 
 const HNI_MIN = VALUE_HNI_MIN;         // ₹12k
 const POTENTIAL_MIN = VALUE_POTENTIAL_MIN; // ₹8k
-const MS_PER_MONTH = 1000 * 60 * 60 * 24 * 30.4375;
 const TAKE = 50_000;
 const minusM = (d: Date, n: number) => { const x = new Date(d); x.setMonth(x.getMonth() - n); return x; };
 
@@ -47,6 +46,7 @@ export interface RecomputeOpts {
 
 export async function recomputeSegments(opts: RecomputeOpts = {}): Promise<RecomputeResult> {
   const ASOF = opts.asof ?? new Date();
+  const ASOF_DAY = istDay(ASOF);
   const P6 = minusM(ASOF, 6), P12 = minusM(ASOF, 12), P24 = minusM(ASOF, 24);
   const scoped = opts.farmerIds && opts.farmerIds.length ? [...new Set(opts.farmerIds)] : null;
   const farmerFilter = scoped ? { farmerId: { in: scoped } } : {};
@@ -150,9 +150,8 @@ export async function recomputeSegments(opts: RecomputeOpts = {}): Promise<Recom
     else if (lapsed) seg = "LAPSED";
 
     const valueSeg = valueSegmentOf(ltv);
-    const monthsSinceLast = a.latest ? Math.floor((ASOF.getTime() - a.latest.getTime()) / MS_PER_MONTH) : null;
-    const monthsSinceFirst = a.earliest ? Math.floor((ASOF.getTime() - a.earliest.getTime()) / MS_PER_MONTH) : null;
-    const lifecycleSeg = lifecycleSegmentOf(monthsSinceLast, monthsSinceFirst);
+    // Calendar-day windows (same rule as Analytics + the export): Recent = bought on/after the date 6 months ago.
+    const lifecycleSeg = lifecycleSegmentOf(a.latest, a.earliest, ASOF_DAY);
     value[valueSeg] = (value[valueSeg] ?? 0) + 1;
     lifecycle[lifecycleSeg] = (lifecycle[lifecycleSeg] ?? 0) + 1;
 
