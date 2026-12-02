@@ -7,6 +7,7 @@ import { channelLabel } from "@/lib/campaign-phases";
 import { EMPTY_LOC, locActive, locMatcher, locLine, type LocFilter } from "@/lib/campaign-location";
 import { LocationFilterBar } from "../LocationFilter";
 import { PrevRoundTag } from "../PrevRoundTag";
+import { CallLink } from "@/components/ClickToCall";
 
 const CHIP = "rounded-full px-2 py-0.5 text-[10.5px] font-bold";
 
@@ -86,7 +87,7 @@ function OutreachRow({ m }: { m: PhaseOutreachMember }) {
         {m.recCommPlan && <span className="ml-1.5 text-[#757575]">{m.recCommPlan}</span>}
       </div>
       <div className="flex items-center gap-1.5">
-        {tel && <a href={tel} className="rounded-md bg-[#E8F5E9] px-2 py-1 text-[11px] font-semibold text-[#2E7D32]">Call</a>}
+        {tel && <CallLink phone={digits} memberId={m.memberId} className="rounded-md bg-[#E8F5E9] px-2 py-1 text-[11px] font-semibold text-[#2E7D32]">Call</CallLink>}
         {wa && <a href={wa} target="_blank" rel="noreferrer" className="rounded-md bg-[#E8F5E9] px-2 py-1 text-[11px] font-semibold text-[#0B8A3D]">WhatsApp</a>}
       </div>
     </div>

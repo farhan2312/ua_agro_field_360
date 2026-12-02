@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getNewFarmerDays, getNewFarmerDay, exportNewFarmerDayXlsx, type NfDay, type NfDayCount, type NfBucket, type NfFarmer } from "@/app/actions/new-farmers-daily";
 import { ORIGIN_COLOR, type OriginKey } from "@/lib/farmer-origin";
 import { downloadB64 } from "@/lib/download";
+import { CallLink } from "@/components/ClickToCall";
 
 const CARD = "rounded-[14px] border border-black/[0.04] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]";
 const n = (x: number) => x.toLocaleString("en-IN");
@@ -224,7 +225,7 @@ export function NewFarmersDailyCard({ canExport = false }: { canExport?: boolean
                     <tbody>
                       {visible.slice(0, 1000).map((f) => (
                         <tr key={f.id} className="border-t border-[#F3F3F3] align-top">
-                          <td className="px-3 py-1.5"><a href={`/farmers/${f.id}`} className="font-semibold text-[#1A1C1A] hover:underline">{f.name}</a><div className="text-[10.5px] text-[#9E9E9E]">{f.mobile ?? "—"}</div></td>
+                          <td className="px-3 py-1.5"><a href={`/farmers/${f.id}`} className="font-semibold text-[#1A1C1A] hover:underline">{f.name}</a><div className="text-[10.5px] text-[#9E9E9E]">{f.mobile ? <CallLink phone={f.mobile} farmerId={f.id} className="text-[#0D47A1] hover:underline">{f.mobile}</CallLink> : "—"}</div></td>
                           <td className="px-3 py-1.5 text-[#424242]">{f.village ?? "—"}<div className="text-[10.5px] text-[#9E9E9E]">{f.district ?? "—"}</div></td>
                           <td className="px-3 py-1.5 text-[#424242]">{f.region ?? "—"}</td>
                           <td className="px-3 py-1.5 text-[#424242]">{f.store ?? "—"}</td>

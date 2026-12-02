@@ -10,6 +10,7 @@ import {
 } from "@/components/campaigns/CampaignsScreen";
 import { PrevRoundTag } from "@/components/campaigns/PrevRoundTag";
 import { LocationFilterBar } from "@/components/campaigns/LocationFilter";
+import { CallLink } from "@/components/ClickToCall";
 import { EMPTY_LOC, locActive, locMatcher, type LocFilter } from "@/lib/campaign-location";
 
 const CARD = "rounded-[14px] border border-black/[0.04] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]";
@@ -167,7 +168,7 @@ function MatrixRow({ member, crops, onChange }: { member: CampaignMemberVM; crop
       {/* Phone */}
       <div className="min-w-0">
         {d10 ? (
-          <a href={`tel:+91${d10}`} className="text-[14px] font-bold tracking-wide text-[#0D47A1] hover:underline">{member.mobile}</a>
+          <CallLink phone={d10} memberId={member.id} className="text-[14px] font-bold tracking-wide text-[#0D47A1] hover:underline">{member.mobile}</CallLink>
         ) : (
           <span className="text-[11px] text-[#BDBDBD]">no number</span>
         )}

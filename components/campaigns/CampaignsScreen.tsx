@@ -17,6 +17,7 @@ import { HelpersModal } from "./HelpersModal";
 import { ClusterMultiSelect } from "./ClusterMultiSelect";
 import { LocationFilterBar } from "./LocationFilter";
 import { EMPTY_LOC, locActive, locMatcher, locLine, type LocFilter } from "@/lib/campaign-location";
+import { CallLink } from "@/components/ClickToCall";
 import { TeamPicker, type TeamValue } from "./TeamPicker";
 import type { TeamOfficer, TeamCampaigner } from "@/lib/campaign-team";
 import { WA_VAR_TOKENS, SAMPLE_VARS, fillNamedTemplate, countDltVars, fillDltTemplate } from "@/lib/campaign-vars";
@@ -1116,7 +1117,7 @@ export function StatusBadge({ member }: { member: CampaignMemberVM }) {
 
 /** Prominent, tappable phone number — what officers dial from. Everyone gets Call + the manual
  *  wa.me WhatsApp chat link; only admins get the API send controls (`extra`: SMS / WA API). */
-function PhoneBlock({ mobile, big, extra }: { mobile: string | null; big?: boolean; extra?: ReactNode }) {
+function PhoneBlock({ mobile, big, extra, memberId }: { mobile: string | null; big?: boolean; extra?: ReactNode; memberId?: number }) {
   const d10 = digits10(mobile);
   if (!d10) return (
     <div className="flex flex-wrap items-center gap-3 rounded-[12px] bg-[#FFF8E1] px-4 py-3">
@@ -1126,11 +1127,11 @@ function PhoneBlock({ mobile, big, extra }: { mobile: string | null; big?: boole
   );
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-[12px] bg-[#F5F8FF] px-4 py-3">
-      <a href={`tel:+91${d10}`} className={`flex items-center gap-2 font-bold leading-none tracking-wide text-[#0D47A1] hover:underline ${big ? "text-[32px]" : "text-[24px]"}`}>
+      <CallLink phone={d10} memberId={memberId} className={`flex items-center gap-2 font-bold leading-none tracking-wide text-[#0D47A1] hover:underline ${big ? "text-[32px]" : "text-[24px]"}`}>
         <span className={big ? "text-[24px]" : "text-[18px]"}>📞</span>{mobile}
-      </a>
+      </CallLink>
       <div className="ml-auto flex flex-wrap gap-2">
-        <a href={`tel:+91${d10}`} className={`rounded-[10px] bg-[#1565C0] font-bold text-white ${big ? "px-5 py-3 text-[14px]" : "px-4 py-2.5 text-[13px]"}`}>Call</a>
+        <CallLink phone={d10} memberId={memberId} className={`rounded-[10px] bg-[#1565C0] font-bold text-white ${big ? "px-5 py-3 text-[14px]" : "px-4 py-2.5 text-[13px]"}`}>Call</CallLink>
         <a href={`https://wa.me/91${d10}`} target="_blank" rel="noopener noreferrer" className={`rounded-[10px] bg-[#1B8A4B] font-bold text-white ${big ? "px-5 py-3 text-[14px]" : "px-4 py-2.5 text-[13px]"}`}>WhatsApp</a>
         {extra}
       </div>
@@ -1392,7 +1393,7 @@ function MemberRow({ member, crops, onChange, commPlans, templates, canSms }: { 
         <ResponseBadge member={member} />
         <span className="text-[12px] text-[#9E9E9E]">{locLine(member) || "—"}{member.store ? ` · ${member.store}` : ""}</span>
       </div>
-      <div className="mb-3"><PhoneBlock mobile={member.mobile} extra={canSms ? <><SmsSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} /><WaSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} /></> : null} /></div>
+      <div className="mb-3"><PhoneBlock mobile={member.mobile} memberId={member.id} extra={canSms ? <><SmsSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} /><WaSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} /></> : null} /></div>
       <div className="flex flex-col gap-2.5 rounded-[12px] border border-[#EAEAEA] bg-[#FBFBFB] p-3">
         <ResponsePicker value={o.response} crop={o.crop} crops={crops} onPick={o.pickResponse} onCrop={o.setCrop} disabled={pending} />
         <ApproachPicker value={o.mediums} onToggle={o.toggleChannel} disabled={pending} />
@@ -1471,7 +1472,7 @@ function FocusCard({ member, crops, onChange, onHandled, onSkip, onBack, remaini
         <span className="ml-auto rounded-full bg-[#F5F7F5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#616161]">{remaining} left</span>
       </div>
       <div className="mb-3 text-[12.5px] text-[#9E9E9E]">{locLine(member) || "—"}{member.store ? ` · ${member.store}` : ""}</div>
-      <div className="mb-4"><PhoneBlock mobile={member.mobile} big extra={canSms ? <><SmsSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} onSent={onHandled} big /><WaSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} onSent={onHandled} big /></> : null} /></div>
+      <div className="mb-4"><PhoneBlock mobile={member.mobile} memberId={member.id} big extra={canSms ? <><SmsSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} onSent={onHandled} big /><WaSender member={member} commPlans={commPlans} templates={templates} onChange={onChange} onSent={onHandled} big /></> : null} /></div>
       <div className="flex flex-col gap-3 rounded-[12px] border border-[#EAEAEA] bg-[#FBFBFB] p-3.5">
         <ResponsePicker value={o.response} crop={o.crop} crops={crops} onPick={o.pickResponse} onCrop={o.setCrop} disabled={pending} />
         <ApproachPicker value={o.mediums} onToggle={o.toggleChannel} disabled={pending} />

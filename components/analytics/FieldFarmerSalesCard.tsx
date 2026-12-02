@@ -8,6 +8,8 @@ import { LocationFilterBar } from "@/components/campaigns/LocationFilter";
 import { ClusterMultiSelect } from "@/components/campaigns/ClusterMultiSelect";
 import { VisitDateFilter } from "./VisitDateFilter";
 import { downloadB64 } from "@/lib/download";
+import { CROP_MATCH_LABEL, CROP_MATCH_SOURCES, CROP_SOURCE_TINT, type CropMatchSource } from "@/lib/crop-sources";
+import { CallLink } from "@/components/ClickToCall";
 
 const CARD = "rounded-[14px] border border-black/[0.04] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]";
 const n = (x: number) => x.toLocaleString("en-IN");
@@ -29,6 +31,8 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   const [loc, setLoc] = useState<LocFilter>(EMPTY_LOC);
   const [campaignIds, setCampaignIds] = useState<number[]>([]);
   const [campaignGroup, setCampaignGroup] = useState<"TEST" | "CONTROL" | null>(null);
+  const [crops, setCrops] = useState<string[]>([]);
+  const [cropSources, setCropSources] = useState<CropMatchSource[]>(["sales", "visit"]);
   const [data, setData] = useState<FfData | null>(null);
   const [loading, setLoading] = useState(true);
   const [groupBy, setGroupBy] = useState<"region" | "store">("region");
@@ -39,7 +43,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
 
-  const opts: FfOpts = useMemo(() => ({ from, to, purchasesInRange: inRange && !!(from || to), loc, campaignIds, campaignGroup: campaignIds.length ? campaignGroup : null }), [from, to, inRange, loc, campaignIds, campaignGroup]);
+  const opts: FfOpts = useMemo(() => ({ from, to, purchasesInRange: inRange && !!(from || to), loc, campaignIds, campaignGroup: campaignIds.length ? campaignGroup : null, crops, cropSources }), [from, to, inRange, loc, campaignIds, campaignGroup, crops, cropSources]);
 
   useEffect(() => {
     const s = ++seq.current;
@@ -129,6 +133,37 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
             )}
           </div>
           {campaignIds.length > 0 && <div className="mt-1 text-[11px] text-[#9E9E9E]">Only farmers enrolled in the picked campaign(s). Test = the group officers contact; Control = held back for comparison.</div>}
+        </div>
+      )}
+
+      {data && (data.cropOpts.length > 0 || crops.length > 0) && (
+        <div className="mb-3">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-[#9E9E9E]">
+            <span>Crop</span>
+            {crops.length > 0 && <button type="button" onClick={() => setCrops([])} className="text-[10.5px] normal-case text-[#C62828]">clear</button>}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <div className="min-w-0 flex-1">
+              <ClusterMultiSelect<string> options={data.cropOpts} value={crops} onChange={setCrops} compact noun="crops"
+                emptyLabel={`All crops (${n(data.cropOpts.length)})`} allLabel={`All ${n(data.cropOpts.length)} crops selected`} />
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start pt-0.5">
+              <span className="text-[11px] text-[#9E9E9E]">From:</span>
+              {CROP_MATCH_SOURCES.map((k) => {
+                const on = cropSources.includes(k);
+                const t = CROP_SOURCE_TINT[k];
+                return (
+                  <button key={k} type="button" aria-pressed={on}
+                    onClick={() => setCropSources((cur) => (on ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : [...cur, k]))}
+                    className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={on ? { background: t.bg, color: t.color, borderColor: t.ring } : { background: "#fff", color: "#9E9E9E", borderColor: "#E0E0E0" }}>
+                    {on ? "✓ " : ""}{CROP_MATCH_LABEL[k]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="mt-1 text-[11px] text-[#9E9E9E]">Bought = crops on their bills · Seen on visit = crops the officer recorded · Store region = crops set for their store in Settings.</div>
         </div>
       )}
 
@@ -231,7 +266,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
                             <td className="px-3 py-1.5">
                               <span className="mr-1 inline-block w-3 text-[10px] text-[#9E9E9E]">{f.bills > 0 ? (isOpen ? "▾" : "▸") : ""}</span>
                               <a href={`/farmers/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-[#1A1C1A] hover:underline">{f.name}</a>
-                              <div className="pl-4 text-[10.5px] text-[#9E9E9E]">{f.mobile ?? "—"}</div>
+                              <div className="pl-4 text-[10.5px] text-[#9E9E9E]">{f.mobile ? <CallLink phone={f.mobile} farmerId={f.id} stopPropagation className="text-[#0D47A1] hover:underline">{f.mobile}</CallLink> : "—"}</div>
                             </td>
                             <td className="px-3 py-1.5 text-[#424242]">{f.village ?? "—"}<div className="text-[10.5px] text-[#9E9E9E]">{f.district ?? "—"}</div></td>
                             <td className="px-3 py-1.5 text-[#424242]">{f.store ?? "—"}<div className="text-[10.5px] text-[#9E9E9E]">{f.region ?? "—"}</div></td>

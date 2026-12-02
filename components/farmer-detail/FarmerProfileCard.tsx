@@ -3,6 +3,7 @@ import { initials } from "@/lib/format";
 import { cropLabel } from "@/lib/crops";
 import { CROP_SOURCE_TINT } from "@/lib/crop-sources";
 import { InfoTip } from "@/components/InfoTip";
+import { CallLink } from "@/components/ClickToCall";
 import type { FarmerDetail } from "./types";
 
 const STORE = CROP_SOURCE_TINT.store;
@@ -73,7 +74,7 @@ export function FarmerProfileCard({ farmer }: { farmer: FarmerDetail }) {
             {farmer.village}
             {farmer.village && farmer.district ? ", " : ""}
             {farmer.district}
-            {farmer.mobile ? ` · ${farmer.mobile}` : ""}
+            {farmer.mobile ? <> · <CallLink phone={farmer.mobile} farmerId={farmer.id} className="font-semibold text-[#0D47A1] hover:underline">📞 {farmer.mobile}</CallLink></> : ""}
           </div>
         </div>
       </div>
