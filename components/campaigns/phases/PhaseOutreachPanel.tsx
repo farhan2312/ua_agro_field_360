@@ -87,7 +87,7 @@ function OutreachRow({ m }: { m: PhaseOutreachMember }) {
         {m.recCommPlan && <span className="ml-1.5 text-[#757575]">{m.recCommPlan}</span>}
       </div>
       <div className="flex items-center gap-1.5">
-        {tel && <CallLink phone={digits} memberId={m.memberId} className="rounded-md bg-[#E8F5E9] px-2 py-1 text-[11px] font-semibold text-[#2E7D32]">Call</CallLink>}
+        {tel && <CallLink phone={m.mobile} memberId={m.memberId} className="rounded-md bg-[#E8F5E9] px-2 py-1 text-[11px] font-semibold text-[#2E7D32]">Call</CallLink>}
         {wa && <a href={wa} target="_blank" rel="noreferrer" className="rounded-md bg-[#E8F5E9] px-2 py-1 text-[11px] font-semibold text-[#0B8A3D]">WhatsApp</a>}
       </div>
     </div>

@@ -1127,11 +1127,11 @@ function PhoneBlock({ mobile, big, extra, memberId }: { mobile: string | null; b
   );
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-[12px] bg-[#F5F8FF] px-4 py-3">
-      <CallLink phone={d10} memberId={memberId} className={`flex items-center gap-2 font-bold leading-none tracking-wide text-[#0D47A1] hover:underline ${big ? "text-[32px]" : "text-[24px]"}`}>
+      <CallLink phone={mobile} memberId={memberId} className={`flex items-center gap-2 font-bold leading-none tracking-wide text-[#0D47A1] hover:underline ${big ? "text-[32px]" : "text-[24px]"}`}>
         <span className={big ? "text-[24px]" : "text-[18px]"}>📞</span>{mobile}
       </CallLink>
       <div className="ml-auto flex flex-wrap gap-2">
-        <CallLink phone={d10} memberId={memberId} className={`rounded-[10px] bg-[#1565C0] font-bold text-white ${big ? "px-5 py-3 text-[14px]" : "px-4 py-2.5 text-[13px]"}`}>Call</CallLink>
+        <CallLink phone={mobile} memberId={memberId} className={`rounded-[10px] bg-[#1565C0] font-bold text-white ${big ? "px-5 py-3 text-[14px]" : "px-4 py-2.5 text-[13px]"}`}>Call</CallLink>
         <a href={`https://wa.me/91${d10}`} target="_blank" rel="noopener noreferrer" className={`rounded-[10px] bg-[#1B8A4B] font-bold text-white ${big ? "px-5 py-3 text-[14px]" : "px-4 py-2.5 text-[13px]"}`}>WhatsApp</a>
         {extra}
       </div>

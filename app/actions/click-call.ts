@@ -22,12 +22,14 @@ export async function startClickCall(input: { phone: string; farmerId?: number |
   const session = await getSession();
   if (!session) return { ok: false, message: "Please sign in again." };
   const b = mobile10(input?.phone);
-  if (!b) return { ok: false, fallback: true, message: "That doesn't look like a valid mobile number." };
+  if (!b) return { ok: false, fallback: true, message: "Click-to-call only works for Indian mobile numbers — opening your phone's dialer." };
   if (!zapCallConfig().ready) return { ok: false, fallback: true, message: "Click-to-call isn't set up yet — opening your phone's dialer." };
 
   const me = await prisma.user.findUnique({ where: { id: session.userId }, select: { name: true, employeeCode: true, mobile: true } });
   const a = mobile10(me?.mobile);
-  if (!a) return { ok: false, fallback: true, message: "Your mobile number isn't on your profile, so the system can't ring you — ask the admin to add it. Opening your phone's dialer instead." };
+  if (!a) return { ok: false, fallback: true, message: me?.mobile?.replace(/\D/g, "")
+    ? "Click-to-call can only ring an Indian mobile, and the number on your profile isn't one — ask the admin to update it. Opening your phone's dialer instead."
+    : "Your mobile number isn't on your profile, so the system can't ring you — ask the admin to add it. Opening your phone's dialer instead." };
   if (a === b) return { ok: false, message: "That's your own number." };
 
   const r = await zapClickCall(a, b);

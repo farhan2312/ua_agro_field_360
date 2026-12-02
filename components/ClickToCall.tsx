@@ -14,7 +14,10 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
   phone: string | null | undefined; farmerId?: number | null; campaignId?: number | null; memberId?: number | null;
   className?: string; title?: string; children: ReactNode; stopPropagation?: boolean;
 }) {
-  const d10 = (phone ?? "").replace(/\D/g, "").slice(-10);
+  const digits = (phone ?? "").replace(/\D/g, "");
+  // Indian numbers dial as +91XXXXXXXXXX; anything else keeps its own country code for the dialer fallback.
+  const india = /^(?:0091|91|0)?([6-9]\d{9})$/.exec(digits);
+  const tel = india ? `tel:+91${india[1]}` : digits.length >= 8 ? `tel:+${digits.replace(/^00/, "")}` : null;
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -24,7 +27,7 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
     return () => clearTimeout(t);
   }, [toast]);
 
-  if (d10.length !== 10) return <span className={className}>{children}</span>;
+  if (!tel) return <span className={className}>{children}</span>;
 
   const onClick = async (e: MouseEvent) => {
     e.preventDefault();
@@ -33,14 +36,15 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
     setBusy(true);
     setToast({ ok: true, text: "Placing the call…" });
     try {
-      const r = await startClickCall({ phone: d10, farmerId, campaignId, memberId });
+      // Send the number exactly as stored — the server decides whether it's a usable Indian mobile.
+      const r = await startClickCall({ phone: phone ?? "", farmerId, campaignId, memberId });
       if (r.fallback) {
         setToast({ ok: false, text: r.message });
-        window.location.href = `tel:+91${d10}`;
+        window.location.href = tel;
       } else setToast({ ok: r.ok, text: r.message });
     } catch {
       setToast({ ok: false, text: "Couldn't place the call — opening your phone's dialer." });
-      window.location.href = `tel:+91${d10}`;
+      window.location.href = tel;
     } finally {
       setBusy(false);
     }
@@ -48,7 +52,7 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
 
   return (
     <>
-      <a href={`tel:+91${d10}`} onClick={onClick} className={`${className ?? ""} ${busy ? "pointer-events-none opacity-60" : ""}`}
+      <a href={tel} onClick={onClick} className={`${className ?? ""} ${busy ? "pointer-events-none opacity-60" : ""}`}
         title={title ?? "Click to call — your phone rings first, then the farmer is connected"} aria-busy={busy}>
         {children}
       </a>

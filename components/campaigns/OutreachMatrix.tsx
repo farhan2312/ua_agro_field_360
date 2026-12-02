@@ -168,7 +168,7 @@ function MatrixRow({ member, crops, onChange }: { member: CampaignMemberVM; crop
       {/* Phone */}
       <div className="min-w-0">
         {d10 ? (
-          <CallLink phone={d10} memberId={member.id} className="text-[14px] font-bold tracking-wide text-[#0D47A1] hover:underline">{member.mobile}</CallLink>
+          <CallLink phone={member.mobile} memberId={member.id} className="text-[14px] font-bold tracking-wide text-[#0D47A1] hover:underline">{member.mobile}</CallLink>
         ) : (
           <span className="text-[11px] text-[#BDBDBD]">no number</span>
         )}

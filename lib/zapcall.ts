@@ -24,11 +24,16 @@ export function zapCallConfig(): { user: string; pass: string; url: string; read
   return { user, pass, url, ready: !!user && !!pass };
 }
 
-/** Bare 10-digit Indian mobile (starts 6–9), or null. */
+/**
+ * Bare 10-digit Indian mobile (starts 6–9), or null. Strict about the prefix: only 10 digits, 0 + 10,
+ * 91 + 10 or 0091 + 10 are Indian. Never just "take the last 10 digits" — that turns a foreign number
+ * like +1 917 555 1234 or +44 7911 123456 into a valid-looking Indian number and rings a stranger.
+ * (The ZapSMS line is an Indian 0120 number; international numbers fall back to the phone's dialer.)
+ */
 export function mobile10(s: string | null | undefined): string | null {
-  let d = (s ?? "").replace(/\D/g, "");
-  if (d.length > 10) d = d.slice(-10);
-  return /^[6-9]\d{9}$/.test(d) ? d : null;
+  const d = (s ?? "").replace(/\D/g, "");
+  const m = /^(?:0091|91|0)?([6-9]\d{9})$/.exec(d);
+  return m ? m[1] : null;
 }
 
 export interface ClickCallResult { ok: boolean; reqId: string; raw: string; error?: string }
