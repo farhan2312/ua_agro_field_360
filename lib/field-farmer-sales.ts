@@ -98,10 +98,14 @@ export async function cropOptions(scope: Prisma.Sql, o: FfOpts): Promise<FfCropO
 export async function campaignOptions(scope: Prisma.Sql, o: FfOpts): Promise<FfCampaignOpt[]> {
   const w = windows(o);
   const rows = await prisma.$queryRaw<{ id: number; name: string; status: string; n: number }[]>(Prisma.sql`
-    SELECT c.id, c.name, c.status, COUNT(DISTINCT cm."farmerId")::int n
-    FROM "CampaignMember" cm JOIN "Campaign" c ON c.id = cm."campaignId" JOIN "Farmer" f ON f.id = cm."farmerId" LEFT JOIN "Store" s ON s.id = f."storeId"
-    WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${w.crop} ${scope} ${w.grpSql}
-    GROUP BY c.id, c.name, c.status, c."startDate" ORDER BY c."startDate" DESC, c.id DESC`);
+    SELECT c.id, c.name, c.status, COALESCE(x.n, 0)::int n
+    FROM "Campaign" c LEFT JOIN (
+      SELECT cm."campaignId" cid, COUNT(DISTINCT cm."farmerId")::int n
+      FROM "CampaignMember" cm JOIN "Farmer" f ON f.id = cm."farmerId" LEFT JOIN "Store" s ON s.id = f."storeId"
+      WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${w.crop} ${scope} ${w.grpSql}
+      GROUP BY cm."campaignId"
+    ) x ON x.cid = c.id
+    ORDER BY c."startDate" DESC, c.id DESC`);
   return rows.map((r) => ({ id: r.id, name: `#${r.id} ${r.name}${r.status === "CLOSED" ? " (closed)" : r.status === "DRAFT" ? " (draft)" : ""}`, count: Number(r.n) }));
 }
 

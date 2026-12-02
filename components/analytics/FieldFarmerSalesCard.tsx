@@ -121,7 +121,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
               <ClusterMultiSelect<number> options={data.campaignOpts} value={campaignIds} onChange={setCampaignIds} compact noun="campaigns"
-                emptyLabel={`All farmers — no campaign filter (${n(data.campaignOpts.length)} campaigns)`} allLabel={`All ${n(data.campaignOpts.length)} campaigns selected`} />
+                emptyLabel={`All farmers — no campaign filter (${n(data.campaignOpts.length)} campaigns, ${n(data.campaignOpts.filter((c) => c.count > 0).length)} with Field360 farmers)`} allLabel={`All ${n(data.campaignOpts.length)} campaigns selected`} />
             </div>
             {campaignIds.length > 0 && (
               <div className="inline-flex shrink-0 self-start rounded-[8px] border border-[#E0E0E0] bg-[#F5F7F5] p-0.5">
