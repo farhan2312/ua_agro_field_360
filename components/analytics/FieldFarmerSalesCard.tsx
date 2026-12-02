@@ -28,6 +28,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   const [from, setFrom] = useState<string | undefined>();
   const [to, setTo] = useState<string | undefined>();
   const [inRange, setInRange] = useState(false);
+  const [fieldOnly, setFieldOnly] = useState(false);
   const [loc, setLoc] = useState<LocFilter>(EMPTY_LOC);
   const [campaignIds, setCampaignIds] = useState<number[]>([]);
   const [campaignGroup, setCampaignGroup] = useState<"TEST" | "CONTROL" | null>(null);
@@ -43,7 +44,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
 
-  const opts: FfOpts = useMemo(() => ({ from, to, purchasesInRange: inRange && !!(from || to), loc, campaignIds, campaignGroup: campaignIds.length ? campaignGroup : null, crops, cropSources }), [from, to, inRange, loc, campaignIds, campaignGroup, crops, cropSources]);
+  const opts: FfOpts = useMemo(() => ({ from, to, fieldOnly, purchasesInRange: fieldOnly && inRange && !!(from || to), loc, campaignIds, campaignGroup: campaignIds.length ? campaignGroup : null, crops, cropSources }), [from, to, fieldOnly, inRange, loc, campaignIds, campaignGroup, crops, cropSources]);
 
   useEffect(() => {
     const s = ++seq.current;
@@ -59,7 +60,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
 
   const list = useMemo(() => {
     if (!data) return [];
-    const src = tab === "none" ? data.notBought : tab === "discount" ? data.buyers.filter((f) => f.discBills > 0) : data.buyers;
+    const src = tab === "none" ? data.notBought : tab === "discount" ? data.discounted : data.buyers;
     const term = q.trim().toLowerCase();
     if (!term) return src;
     return src.filter((f) => [f.name, f.mobile, f.village, f.district, f.store, f.code, f.addedBy, f.coupons].some((x) => (x ?? "").toLowerCase().includes(term)));
@@ -81,7 +82,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   };
 
   const TABS: [ListTab, string, number][] = data ? [
-    ["bought", "Bought", data.buyers.length],
+    ["bought", "Bought", k?.bought ?? 0],
     ["discount", "Got a discount", k?.discFarmers ?? 0],
     ["none", "Not bought yet", data.notBoughtTotal],
   ] : [];
@@ -89,7 +90,13 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   return (
     <div className={`${CARD} p-5`}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <span className="text-[14px] font-bold text-[#1A1C1A]">🧑‍🌾 Field360 farmers — purchases &amp; discounts</span>
+        <span className="text-[14px] font-bold text-[#1A1C1A]">🧑‍🌾 Farmer purchases &amp; discounts</span>
+        <div className="inline-flex rounded-[8px] border border-[#E0E0E0] bg-[#F5F7F5] p-0.5" role="group" aria-label="Which farmers">
+          {([[false, "All farmers"], [true, "Added via field visit only"]] as const).map(([v, label]) => (
+            <button key={label} type="button" aria-pressed={fieldOnly === v} onClick={() => setFieldOnly(v)}
+              className={`rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-semibold ${fieldOnly === v ? "bg-white text-[#1A1C1A] shadow-sm" : "text-[#9E9E9E]"}`}>{label}</button>
+          ))}
+        </div>
         {canExport && k && k.added > 0 && (
           <button type="button" onClick={doExport} disabled={exporting}
             className="ml-auto rounded-[8px] border border-[#2E7D32] px-2.5 py-1 text-[12px] font-semibold text-[#2E7D32] hover:bg-[#F1F8F1] disabled:opacity-50">
@@ -98,13 +105,15 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
         )}
       </div>
       <p className="mb-3 text-[12px] text-[#9E9E9E]">
-        Farmers an agri officer added through the New Visit form — people who weren&apos;t already in the sales data — and what they bought after being added.
-        Only bills dated on or after the day a farmer was added count. A discount means the bill had an ERP discount or coupon.
+        {fieldOnly
+          ? <>Farmers an agri officer added through the New Visit form — people who weren&apos;t already in the sales data — and what they bought after being added. Only bills dated on or after the day a farmer was added count.</>
+          : <>Every farmer, however they were added (ERP, Excel upload, New Visit form), with what they bought. The dates pick which bills count.</>}
+        {" "}A discount means the bill had an ERP discount or coupon.
       </p>
 
-      <VisitDateFilter label="Date added:" minDate={data?.firstAdded ?? null} from={from} to={to}
+      <VisitDateFilter label={fieldOnly ? "Date added:" : "Purchase dates:"} minDate={data?.firstAdded ?? null} from={from} to={to}
         onChange={(f, t) => { setFrom(f); setTo(t); }} />
-      {(from || to) && (
+      {fieldOnly && (from || to) && (
         <label className="-mt-1.5 mb-3 flex items-center gap-2 px-1 text-[12px] text-[#424242]">
           <input type="checkbox" checked={inRange} onChange={(e) => setInRange(e.target.checked)} className="accent-[#2E7D32]" />
           Only count purchases made within these dates too
@@ -176,19 +185,19 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
       ) : (
         <div className={loading ? "opacity-50 transition-opacity" : ""}>
           {k && k.added === 0 ? (
-            <div className="rounded-[10px] bg-[#FAFBFA] px-3 py-6 text-center text-[12.5px] text-[#9E9E9E]">No farmers were added through Field360 for these filters.</div>
+            <div className="rounded-[10px] bg-[#FAFBFA] px-3 py-6 text-center text-[12.5px] text-[#9E9E9E]">No farmers match these filters.</div>
           ) : k && (
             <>
               <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {([
-                  ["Farmers added", n(k.added), "#1A1C1A", "Through the New Visit form"],
-                  ["Bought after being added", n(k.bought), "#2E7D32", `${pct(k.bought, k.added)} of farmers added`],
+                  [fieldOnly ? "Farmers added" : "Farmers", n(k.added), "#1A1C1A", fieldOnly ? "Through the New Visit form" : campaignIds.length ? "In the picked campaign(s)" : "Matching the filters"],
+                  [fieldOnly ? "Bought after being added" : "Bought", n(k.bought), "#2E7D32", `${pct(k.bought, k.added)} of farmers`],
                   ["Bills", n(k.bills), "#1A1C1A", k.bills ? `Avg ${inr(k.value / k.bills)} per bill` : "—"],
                   ["Purchase value", inr(k.value), "#1565C0", "Including GST"],
                   ["Got a discount", n(k.discFarmers), "#6A1B9A", `${pct(k.discFarmers, k.bought)} of buyers`],
                   ["Bills with a discount", n(k.discBills), "#1A1C1A", `${pct(k.discBills, k.bills)} of bills`],
                   ["Discount given", inr(k.discount), "#6A1B9A", k.discBills ? `Avg ${inr(k.discount / k.discBills)} per discounted bill` : "—"],
-                  ["Already buying before", n(k.earlier), "#546E7A", "Bought before being added — earlier bills not counted"],
+                  ...(fieldOnly ? [["Already buying before", n(k.earlier), "#546E7A", "Bought before being added — earlier bills not counted"] as const] : []),
                 ] as const).map(([l, v, c, sub]) => (
                   <div key={l} className="rounded-[10px] border border-[#EEF0EE] bg-[#FAFBFA] px-3 py-2">
                     <div className="text-[10px] font-bold uppercase tracking-[0.3px] text-[#9E9E9E]">{l}</div>

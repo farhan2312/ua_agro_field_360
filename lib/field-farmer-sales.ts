@@ -22,6 +22,7 @@ export interface FfOpts {
   loc?: unknown;          // LocFilter (sanitised server-side)
   campaignIds?: number[]; // only farmers enrolled in any of these campaigns
   campaignGroup?: "TEST" | "CONTROL" | null; // …and only in that group (null = both)
+  fieldOnly?: boolean;    // true = only farmers added through the New Visit form; default = all farmers
   crops?: string[];       // farmers growing any of these crops…
   cropSources?: CropMatchSource[]; // …per these sources (Bought / Seen on visit / Store region); default Bought + Visit
 }
@@ -43,7 +44,8 @@ export interface FfKpis { added: number; bought: number; bills: number; value: n
 export interface FfData {
   kpis: FfKpis;
   byRegion: FfGroup[]; byStore: FfGroup[];
-  buyers: FfFarmer[];      // every farmer who bought (value desc)
+  buyers: FfFarmer[];      // top 3,000 farmers who bought (value desc)
+  discounted: FfFarmer[];  // top 3,000 who got a discount
   notBought: FfFarmer[];   // first 1,000 who haven't bought yet (newest first)
   notBoughtTotal: number;
   locItems: LocItem[];     // filter options — every farmer in the date range + campaign filter, before the location filter
@@ -60,11 +62,16 @@ const dayAfter = (ymd: string) => new Date(new Date(`${ymd}T00:00:00Z`).getTime(
 export function windows(o: FfOpts) {
   const from = o.from && YMD.test(o.from) ? o.from : null;
   const to = o.to && YMD.test(o.to) ? o.to : null;
-  const added = Prisma.sql`${from ? Prisma.sql`AND f."createdAt" >= ${istStart(from)}` : Prisma.empty} ${to ? Prisma.sql`AND f."createdAt" < ${istStart(dayAfter(to))}` : Prisma.empty}`;
+  const fieldOnly = !!o.fieldOnly;
+  const bounds = Prisma.sql`${from ? Prisma.sql`AND l."soldAt" >= ${new Date(`${from}T00:00:00Z`)}` : Prisma.empty} ${to ? Prisma.sql`AND l."soldAt" < ${new Date(`${dayAfter(to)}T00:00:00Z`)}` : Prisma.empty}`;
+  // Field-visit mode: dates = when the farmer was added; purchases count from that day (optionally only within the dates).
+  // All-farmers mode: dates = purchase dates; every bill counts (an ERP farmer's "added" date is just their first import).
+  const addedBounds = Prisma.sql`${from ? Prisma.sql`AND f."createdAt" >= ${istStart(from)}` : Prisma.empty} ${to ? Prisma.sql`AND f."createdAt" < ${istStart(dayAfter(to))}` : Prisma.empty}`;
+  const added = fieldOnly ? addedBounds : Prisma.empty;
   // sale lines carry the sale DAY (00:00Z), so day bounds compare as dates
-  const sold = o.purchasesInRange
-    ? Prisma.sql`${from ? Prisma.sql`AND l."soldAt" >= ${new Date(`${from}T00:00:00Z`)}` : Prisma.empty} ${to ? Prisma.sql`AND l."soldAt" < ${new Date(`${dayAfter(to)}T00:00:00Z`)}` : Prisma.empty}`
-    : Prisma.empty;
+  const sold = !fieldOnly || o.purchasesInRange ? bounds : Prisma.empty;
+  const afterLn = fieldOnly ? Prisma.sql`(l."soldAt" >= fm.added_day)` : Prisma.sql`TRUE`;
+  const afterLine = fieldOnly ? Prisma.sql`AND l."soldAt" >= (f."createdAt" + interval '330 minutes')::date` : Prisma.empty;
   const ids = Array.isArray(o.campaignIds) ? [...new Set(o.campaignIds.filter((x) => Number.isInteger(x)))].slice(0, 500) : [];
   const grp = o.campaignGroup === "TEST" || o.campaignGroup === "CONTROL" ? o.campaignGroup : null;
   const grpSql = grp ? Prisma.sql`AND cm."group" = ${grp}` : Prisma.empty;
@@ -80,7 +87,9 @@ export function windows(o: FfOpts) {
     ? Prisma.sql`AND (${Prisma.join(cropSources.map((k) => Prisma.sql`${cropArr[k]} && ${crops}::text[]`), " OR ")})`
     : Prisma.empty;
   const cropUnion = Prisma.join(cropSources.map((k) => cropArr[k]), " || ");
-  return { from, to, added, sold, campaign, campaignIds: ids, campaignGroup: grp, grpSql, crop, crops, cropSources, cropUnion };
+  // Default = every farmer; the "Field visit only" switch limits to farmers added through New Visit (FARM-NV-*).
+  const origin = o.fieldOnly ? Prisma.sql`AND f.code LIKE 'FARM-NV-%'` : Prisma.empty;
+  return { from, to, fieldOnly, added, sold, afterLn, afterLine, campaign, origin, campaignIds: ids, campaignGroup: grp, grpSql, crop, crops, cropSources, cropUnion };
 }
 
 /** Crops grown by field-added farmers (scope + dates + campaign; not the crop filter itself), most farmers first. */
@@ -89,7 +98,7 @@ export async function cropOptions(scope: Prisma.Sql, o: FfOpts): Promise<FfCropO
   const rows = await prisma.$queryRaw<{ c: string; n: number }[]>(Prisma.sql`
     SELECT c, COUNT(DISTINCT f.id)::int n
     FROM "Farmer" f LEFT JOIN "Store" s ON s.id = f."storeId", LATERAL unnest(${w.cropUnion}) c
-    WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' AND c <> '' ${w.added} ${w.campaign} ${scope}
+    WHERE f.source = 'REAL' AND c <> '' ${w.origin} ${w.added} ${w.campaign} ${scope}
     GROUP BY c ORDER BY n DESC, c`);
   return rows.map((r) => ({ id: r.c, name: cropLabel(r.c), count: Number(r.n) }));
 }
@@ -102,7 +111,7 @@ export async function campaignOptions(scope: Prisma.Sql, o: FfOpts): Promise<FfC
     FROM "Campaign" c LEFT JOIN (
       SELECT cm."campaignId" cid, COUNT(DISTINCT cm."farmerId")::int n
       FROM "CampaignMember" cm JOIN "Farmer" f ON f.id = cm."farmerId" LEFT JOIN "Store" s ON s.id = f."storeId"
-      WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${w.crop} ${scope} ${w.grpSql}
+      WHERE f.source = 'REAL' ${w.origin} ${w.added} ${w.crop} ${scope} ${w.grpSql}
       GROUP BY cm."campaignId"
     ) x ON x.cid = c.id
     ORDER BY c."startDate" DESC, c.id DESC`);
@@ -123,12 +132,12 @@ export async function loadFarmers(scope: Prisma.Sql, o: FfOpts): Promise<{ all: 
       SELECT f.id, f.code, f.name, f.mobile, f.village, f.district, (f."createdAt" + interval '330 minutes')::date AS added_day,
              s.name AS store, s.code AS scode, s.zone
       FROM "Farmer" f LEFT JOIN "Store" s ON s.id = f."storeId"
-      WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${w.campaign} ${w.crop} ${scope}
+      WHERE f.source = 'REAL' ${w.origin} ${w.added} ${w.campaign} ${w.crop} ${scope}
     ),
     ln AS (
       SELECT l."farmerId" AS fid, l."orderNo", l."soldAt", l."totalPrice", COALESCE(l.discount, 0) AS disc,
              NULLIF(NULLIF(TRIM(l."invoiceCouponCode"), ''), '0') AS coupon,
-             (l."soldAt" >= fm.added_day) AS after
+             ${w.afterLn} AS after
       FROM "SaleLine" l JOIN fm ON fm.id = l."farmerId"
       WHERE l.source = 'REAL' AND l."soldAt" IS NOT NULL
     ),
@@ -192,13 +201,13 @@ export function groupBy(fs: FfFarmer[], key: (f: FfFarmer) => string | null): Ff
   return [...m.values()].sort((a, b) => (a.label === "Not set" ? 1 : b.label === "Not set" ? -1 : b.added - a.added));
 }
 
-export async function linesFor(farmerWhere: Prisma.Sql, sold: Prisma.Sql): Promise<(FfLine & { fid: number })[]> {
+export async function linesFor(farmerWhere: Prisma.Sql, w: ReturnType<typeof windows>): Promise<(FfLine & { fid: number })[]> {
   const rows = await prisma.$queryRaw<{ fid: number; d: string; ord: string; item: string; cat: string | null; qty: number; uom: string | null; total: number; disc: number; coupon: string | null; store: string | null }[]>(Prisma.sql`
     SELECT f.id AS fid, to_char(l."soldAt", 'YYYY-MM-DD') d, l."orderNo" ord, l."itemRaw" item, l."mainCategory" cat, l.qty, l.uom,
            l."totalPrice"::float total, COALESCE(l.discount, 0)::float disc, NULLIF(NULLIF(TRIM(l."invoiceCouponCode"), ''), '0') coupon, s.name store
     FROM "Farmer" f JOIN "SaleLine" l ON l."farmerId" = f.id LEFT JOIN "Store" s ON s.id = l."storeId"
-    WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' AND l.source = 'REAL' AND l."soldAt" IS NOT NULL
-      AND l."soldAt" >= (f."createdAt" + interval '330 minutes')::date ${sold} ${farmerWhere}
+    WHERE f.source = 'REAL' AND l.source = 'REAL' AND l."soldAt" IS NOT NULL
+      ${w.afterLine} ${w.sold} ${farmerWhere}
     ORDER BY l."soldAt" DESC, l."orderNo", l.id`);
   return rows.map((r) => ({
     fid: r.fid, date: r.d, orderNo: r.ord, item: r.item, category: r.cat, qty: Number(r.qty), uom: r.uom,
