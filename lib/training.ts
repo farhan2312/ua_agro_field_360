@@ -464,7 +464,7 @@ export const TRAINING: TrainingTopic[] = [
     steps: [
       { text: "On Analytics (Sales tab), scroll to “🧑‍🌾 Field360 farmers — purchases & discounts”, just below New farmers by day. It covers only farmers an officer added through the New Visit form — people who weren’t in the sales data before." },
       { text: "“Date added” picks which farmers count: use Last 7 / 30 / 90 days, This month, or set your own From → To. Leave it on All time to see everyone.", tip: "Tick “Only count purchases made within these dates too” to see what they bought in that period only; otherwise purchases count from the day each farmer was added up to today." },
-      { text: "Narrow by Region → Store → Village — the same filters as on the Campaigns pages." },
+      { text: "Pick one or more campaigns to see only the field-added farmers enrolled in them, and switch Test group / Control group to compare farmers who were contacted with those held back. Narrow further by Region → Store → Village — the same filters as on the Campaigns pages." },
       { text: "The tiles show farmers added, how many bought after being added, bills, purchase value (incl. GST), how many got a discount, discount bills and the total discount. “Already buying before” counts farmers who had bills before they were added — those earlier bills are left out." },
       { text: "“By region / store” compares centres side by side. The list below has three tabs — Bought, Got a discount, Not bought yet. Click a farmer who bought to see each bill line with its discount and coupon; click the name to open the farmer.", warn: "Officers and RMs only see farmers of their own stores. The “⬇ Excel” download (Summary, Farmers, Purchases) is for the System Admin." },
     ],

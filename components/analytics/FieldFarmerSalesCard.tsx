@@ -5,6 +5,7 @@ import { getFieldFarmerSales, getFieldFarmerPurchases, exportFieldFarmerSalesXls
 import type { FfData, FfFarmer, FfGroup, FfLine, FfOpts } from "@/lib/field-farmer-sales";
 import { EMPTY_LOC, type LocFilter } from "@/lib/campaign-location";
 import { LocationFilterBar } from "@/components/campaigns/LocationFilter";
+import { ClusterMultiSelect } from "@/components/campaigns/ClusterMultiSelect";
 import { VisitDateFilter } from "./VisitDateFilter";
 import { downloadB64 } from "@/lib/download";
 
@@ -26,6 +27,8 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   const [to, setTo] = useState<string | undefined>();
   const [inRange, setInRange] = useState(false);
   const [loc, setLoc] = useState<LocFilter>(EMPTY_LOC);
+  const [campaignIds, setCampaignIds] = useState<number[]>([]);
+  const [campaignGroup, setCampaignGroup] = useState<"TEST" | "CONTROL" | null>(null);
   const [data, setData] = useState<FfData | null>(null);
   const [loading, setLoading] = useState(true);
   const [groupBy, setGroupBy] = useState<"region" | "store">("region");
@@ -36,7 +39,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
   const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
 
-  const opts: FfOpts = useMemo(() => ({ from, to, purchasesInRange: inRange && !!(from || to), loc }), [from, to, inRange, loc]);
+  const opts: FfOpts = useMemo(() => ({ from, to, purchasesInRange: inRange && !!(from || to), loc, campaignIds, campaignGroup: campaignIds.length ? campaignGroup : null }), [from, to, inRange, loc, campaignIds, campaignGroup]);
 
   useEffect(() => {
     const s = ++seq.current;
@@ -103,6 +106,30 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
           Only count purchases made within these dates too
           <span className="text-[11px] text-[#9E9E9E]">(otherwise purchases count from the day added up to today)</span>
         </label>
+      )}
+
+      {data && (data.campaignOpts.length > 0 || campaignIds.length > 0) && (
+        <div className="mb-3">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-[#9E9E9E]">
+            <span>Campaign</span>
+            {campaignIds.length > 0 && <button type="button" onClick={() => { setCampaignIds([]); setCampaignGroup(null); }} className="text-[10.5px] normal-case text-[#C62828]">clear</button>}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <div className="min-w-0 flex-1">
+              <ClusterMultiSelect<number> options={data.campaignOpts} value={campaignIds} onChange={setCampaignIds} compact noun="campaigns"
+                emptyLabel={`All farmers — no campaign filter (${n(data.campaignOpts.length)} campaigns)`} allLabel={`All ${n(data.campaignOpts.length)} campaigns selected`} />
+            </div>
+            {campaignIds.length > 0 && (
+              <div className="inline-flex shrink-0 self-start rounded-[8px] border border-[#E0E0E0] bg-[#F5F7F5] p-0.5">
+                {([[null, "Test + control"], ["TEST", "Test group"], ["CONTROL", "Control group"]] as const).map(([g, label]) => (
+                  <button key={label} type="button" onClick={() => setCampaignGroup(g)}
+                    className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold ${campaignGroup === g ? "bg-white text-[#1A1C1A] shadow-sm" : "text-[#9E9E9E]"}`}>{label}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          {campaignIds.length > 0 && <div className="mt-1 text-[11px] text-[#9E9E9E]">Only farmers enrolled in the picked campaign(s). Test = the group officers contact; Control = held back for comparison.</div>}
+        </div>
       )}
 
       {data && data.locItems.length > 0 && (

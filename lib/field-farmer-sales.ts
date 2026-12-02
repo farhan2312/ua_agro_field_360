@@ -18,7 +18,11 @@ export interface FfOpts {
   to?: string;            // date added, IST "YYYY-MM-DD" (inclusive)
   purchasesInRange?: boolean; // also count only purchases dated within from → to
   loc?: unknown;          // LocFilter (sanitised server-side)
+  campaignIds?: number[]; // only farmers enrolled in any of these campaigns
+  campaignGroup?: "TEST" | "CONTROL" | null; // …and only in that group (null = both)
 }
+
+export interface FfCampaignOpt { id: number; name: string; count: number }
 
 export interface FfFarmer {
   id: number; code: string; name: string; mobile: string | null;
@@ -35,7 +39,8 @@ export interface FfData {
   buyers: FfFarmer[];      // every farmer who bought (value desc)
   notBought: FfFarmer[];   // first 1,000 who haven't bought yet (newest first)
   notBoughtTotal: number;
-  locItems: LocItem[];     // filter options — every farmer in the date range, before the location filter
+  locItems: LocItem[];     // filter options — every farmer in the date range + campaign filter, before the location filter
+  campaignOpts: FfCampaignOpt[]; // campaigns with field-added farmers in the date range (count = those farmers)
   firstAdded: string | null;
 }
 
@@ -52,7 +57,24 @@ export function windows(o: FfOpts) {
   const sold = o.purchasesInRange
     ? Prisma.sql`${from ? Prisma.sql`AND l."soldAt" >= ${new Date(`${from}T00:00:00Z`)}` : Prisma.empty} ${to ? Prisma.sql`AND l."soldAt" < ${new Date(`${dayAfter(to)}T00:00:00Z`)}` : Prisma.empty}`
     : Prisma.empty;
-  return { from, to, added, sold };
+  const ids = Array.isArray(o.campaignIds) ? [...new Set(o.campaignIds.filter((x) => Number.isInteger(x)))].slice(0, 500) : [];
+  const grp = o.campaignGroup === "TEST" || o.campaignGroup === "CONTROL" ? o.campaignGroup : null;
+  const grpSql = grp ? Prisma.sql`AND cm."group" = ${grp}` : Prisma.empty;
+  const campaign = ids.length
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "CampaignMember" cm WHERE cm."farmerId" = f.id AND cm."campaignId" = ANY(${ids}) ${grpSql})`
+    : Prisma.empty;
+  return { from, to, added, sold, campaign, campaignIds: ids, campaignGroup: grp, grpSql };
+}
+
+/** Campaigns that field-added farmers (in scope + date range) are enrolled in, newest first. */
+export async function campaignOptions(scope: Prisma.Sql, o: FfOpts): Promise<FfCampaignOpt[]> {
+  const w = windows(o);
+  const rows = await prisma.$queryRaw<{ id: number; name: string; status: string; n: number }[]>(Prisma.sql`
+    SELECT c.id, c.name, c.status, COUNT(DISTINCT cm."farmerId")::int n
+    FROM "CampaignMember" cm JOIN "Campaign" c ON c.id = cm."campaignId" JOIN "Farmer" f ON f.id = cm."farmerId"
+    WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${scope} ${w.grpSql}
+    GROUP BY c.id, c.name, c.status, c."startDate" ORDER BY c."startDate" DESC, c.id DESC`);
+  return rows.map((r) => ({ id: r.id, name: `#${r.id} ${r.name}${r.status === "CLOSED" ? " (closed)" : r.status === "DRAFT" ? " (draft)" : ""}`, count: Number(r.n) }));
 }
 
 type Row = {
@@ -69,7 +91,7 @@ export async function loadFarmers(scope: Prisma.Sql, o: FfOpts): Promise<{ all: 
       SELECT f.id, f.code, f.name, f.mobile, f.village, f.district, (f."createdAt" + interval '330 minutes')::date AS added_day,
              s.name AS store, s.code AS scode, s.zone
       FROM "Farmer" f LEFT JOIN "Store" s ON s.id = f."storeId"
-      WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${scope}
+      WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${w.campaign} ${scope}
     ),
     ln AS (
       SELECT l."farmerId" AS fid, l."orderNo", l."soldAt", l."totalPrice", COALESCE(l.discount, 0) AS disc,
