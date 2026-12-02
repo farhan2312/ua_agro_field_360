@@ -10,6 +10,7 @@ import { tagLabel } from "@/lib/crop-pest";
 import { VisitDateFilter } from "./VisitDateFilter";
 import { LeadConversionsCard } from "./LeadConversionsCard";
 import { NewFarmersDailyCard } from "./NewFarmersDailyCard";
+import { FieldFarmerSalesCard } from "./FieldFarmerSalesCard";
 import { PerformanceBoard } from "./PerformanceBoard";
 import type { PerfKind } from "@/app/actions/analytics-performance";
 import {
@@ -309,6 +310,7 @@ export function AnalyticsWorkbench({ initial, facets, canChain = false, canExpor
         <CropTrendCard crops={filters.crops ?? []} years={years} />
         {newFarmers && newFarmers.months.length > 0 && <NewFarmersChart data={newFarmers} />}
         <NewFarmersDailyCard canExport={canExport} />
+        <FieldFarmerSalesCard canExport={canExport} />
 
         <div className="grid grid-cols-1 gap-[14px] lg:grid-cols-2">
           <DonutCard title={`${VALUE_TITLE} share`} slices={data.valueDist} />

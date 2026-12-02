@@ -1,0 +1,155 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { shortStoreName } from "@/lib/store-utils";
+import { locMatcher, locVal, sanitizeLoc, type LocItem } from "@/lib/campaign-location";
+
+/* Field360-added farmers — farmers an agri officer created through the New Visit form (code FARM-NV-*),
+   i.e. who were NOT already in the sales data — and what they bought / what discount they got AFTER being
+   added. Purchases = REAL sale lines dated on or after the IST day the farmer was added (earlier bills are
+   reported separately, not counted). Discount = a bill line with an ERP discount (₹) or an invoice coupon.
+   Filters: date added (IST, from → to), optionally also bounding the purchases, plus the campaign
+   Region → Store → Village filter. Server-only; the scoped wrappers live in app/actions/field-farmer-sales.ts. */
+
+const IST_MS = 330 * 60_000;
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface FfOpts {
+  from?: string;          // date added, IST "YYYY-MM-DD" (inclusive)
+  to?: string;            // date added, IST "YYYY-MM-DD" (inclusive)
+  purchasesInRange?: boolean; // also count only purchases dated within from → to
+  loc?: unknown;          // LocFilter (sanitised server-side)
+}
+
+export interface FfFarmer {
+  id: number; code: string; name: string; mobile: string | null;
+  village: string | null; district: string | null; region: string | null; store: string | null; storeCode: string | null;
+  addedOn: string; addedBy: string;
+  bills: number; items: number; value: number; firstBuy: string | null; lastBuy: string | null;
+  discBills: number; discount: number; coupons: string; earlierBills: number;
+}
+export interface FfGroup { label: string; added: number; bought: number; discFarmers: number; bills: number; value: number; discount: number }
+export interface FfKpis { added: number; bought: number; bills: number; value: number; discFarmers: number; discBills: number; discount: number; earlier: number }
+export interface FfData {
+  kpis: FfKpis;
+  byRegion: FfGroup[]; byStore: FfGroup[];
+  buyers: FfFarmer[];      // every farmer who bought (value desc)
+  notBought: FfFarmer[];   // first 1,000 who haven't bought yet (newest first)
+  notBoughtTotal: number;
+  locItems: LocItem[];     // filter options — every farmer in the date range, before the location filter
+  firstAdded: string | null;
+}
+
+export interface FfLine { date: string; orderNo: string; item: string; category: string | null; qty: number; uom: string | null; value: number; discount: number; coupon: string | null; store: string | null }
+
+const istStart = (ymd: string) => new Date(new Date(`${ymd}T00:00:00Z`).getTime() - IST_MS);
+const dayAfter = (ymd: string) => new Date(new Date(`${ymd}T00:00:00Z`).getTime() + 864e5).toISOString().slice(0, 10);
+
+export function windows(o: FfOpts) {
+  const from = o.from && YMD.test(o.from) ? o.from : null;
+  const to = o.to && YMD.test(o.to) ? o.to : null;
+  const added = Prisma.sql`${from ? Prisma.sql`AND f."createdAt" >= ${istStart(from)}` : Prisma.empty} ${to ? Prisma.sql`AND f."createdAt" < ${istStart(dayAfter(to))}` : Prisma.empty}`;
+  // sale lines carry the sale DAY (00:00Z), so day bounds compare as dates
+  const sold = o.purchasesInRange
+    ? Prisma.sql`${from ? Prisma.sql`AND l."soldAt" >= ${new Date(`${from}T00:00:00Z`)}` : Prisma.empty} ${to ? Prisma.sql`AND l."soldAt" < ${new Date(`${dayAfter(to)}T00:00:00Z`)}` : Prisma.empty}`
+    : Prisma.empty;
+  return { from, to, added, sold };
+}
+
+type Row = {
+  id: number; code: string; name: string; mobile: string | null; village: string | null; district: string | null;
+  added_day: string; store: string | null; scode: string | null; zone: string | null; added_by: string | null; added_by_code: string | null;
+  bills: number; items: number; value: number; first_buy: string | null; last_buy: string | null;
+  disc_bills: number; disc: number; coupons: string | null; earlier: number;
+};
+
+export async function loadFarmers(scope: Prisma.Sql, o: FfOpts): Promise<{ all: FfFarmer[]; filtered: FfFarmer[] }> {
+  const w = windows(o);
+  const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
+    WITH fm AS (
+      SELECT f.id, f.code, f.name, f.mobile, f.village, f.district, (f."createdAt" + interval '330 minutes')::date AS added_day,
+             s.name AS store, s.code AS scode, s.zone
+      FROM "Farmer" f LEFT JOIN "Store" s ON s.id = f."storeId"
+      WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' ${w.added} ${scope}
+    ),
+    ln AS (
+      SELECT l."farmerId" AS fid, l."orderNo", l."soldAt", l."totalPrice", COALESCE(l.discount, 0) AS disc,
+             NULLIF(NULLIF(TRIM(l."invoiceCouponCode"), ''), '0') AS coupon,
+             (l."soldAt" >= fm.added_day) AS after
+      FROM "SaleLine" l JOIN fm ON fm.id = l."farmerId"
+      WHERE l.source = 'REAL' AND l."soldAt" IS NOT NULL
+    ),
+    agg AS (
+      SELECT fid, COUNT(DISTINCT "orderNo")::int AS earlier
+      FROM ln WHERE NOT after GROUP BY fid
+    ),
+    win AS (
+      SELECT l.fid,
+        COUNT(DISTINCT l."orderNo")::int AS bills, COUNT(*)::int AS items, COALESCE(SUM(l."totalPrice"), 0)::float AS value,
+        to_char(MIN(l."soldAt"), 'YYYY-MM-DD') AS first_buy, to_char(MAX(l."soldAt"), 'YYYY-MM-DD') AS last_buy,
+        COUNT(DISTINCT l."orderNo") FILTER (WHERE l.disc > 0 OR l.coupon IS NOT NULL)::int AS disc_bills,
+        COALESCE(SUM(l.disc), 0)::float AS disc,
+        string_agg(DISTINCT l.coupon, ', ') AS coupons
+      FROM ln l WHERE l.after ${w.sold} GROUP BY l.fid
+    ),
+    fv AS (
+      SELECT DISTINCT ON (v."farmerId") v."farmerId" AS fid, COALESCE(NULLIF(TRIM(v."recordedBy"), ''), NULLIF(TRIM(v."officerName"), '')) AS added_by, v."recordedByCode" AS added_by_code
+      FROM "Visit" v JOIN fm ON fm.id = v."farmerId"
+      ORDER BY v."farmerId", v."createdAt" ASC
+    )
+    SELECT fm.id, fm.code, fm.name, fm.mobile, fm.village, fm.district, to_char(fm.added_day, 'YYYY-MM-DD') AS added_day,
+           fm.store, fm.scode, fm.zone, fv.added_by, fv.added_by_code,
+           COALESCE(win.bills, 0) AS bills, COALESCE(win.items, 0) AS items, COALESCE(win.value, 0) AS value,
+           win.first_buy, win.last_buy, COALESCE(win.disc_bills, 0) AS disc_bills, COALESCE(win.disc, 0) AS disc, win.coupons,
+           COALESCE(agg.earlier, 0) AS earlier
+    FROM fm LEFT JOIN win ON win.fid = fm.id LEFT JOIN agg ON agg.fid = fm.id LEFT JOIN fv ON fv.fid = fm.id`);
+
+  const all: FfFarmer[] = rows.map((r) => ({
+    id: r.id, code: r.code, name: r.name, mobile: r.mobile,
+    village: locVal(r.village), district: locVal(r.district), region: locVal(r.zone),
+    store: r.store ? locVal(shortStoreName(r.store) || r.store) : null, storeCode: r.scode,
+    addedOn: r.added_day, addedBy: r.added_by ? `${r.added_by}${r.added_by_code ? ` (${r.added_by_code})` : ""}` : "",
+    bills: Number(r.bills), items: Number(r.items), value: Math.round(Number(r.value)), firstBuy: r.first_buy, lastBuy: r.last_buy,
+    discBills: Number(r.disc_bills), discount: Math.round(Number(r.disc)), coupons: r.coupons ?? "", earlierBills: Number(r.earlier),
+  }));
+  const match = locMatcher(sanitizeLoc(o.loc));
+  return { all, filtered: all.filter(match) };
+}
+
+export function kpisOf(fs: FfFarmer[]): FfKpis {
+  const k: FfKpis = { added: fs.length, bought: 0, bills: 0, value: 0, discFarmers: 0, discBills: 0, discount: 0, earlier: 0 };
+  for (const f of fs) {
+    if (f.bills > 0) k.bought++;
+    if (f.discBills > 0) k.discFarmers++;
+    if (f.earlierBills > 0) k.earlier++;
+    k.bills += f.bills; k.value += f.value; k.discBills += f.discBills; k.discount += f.discount;
+  }
+  return k;
+}
+
+export function groupBy(fs: FfFarmer[], key: (f: FfFarmer) => string | null): FfGroup[] {
+  const m = new Map<string, FfGroup>();
+  for (const f of fs) {
+    const label = key(f) || "Not set";
+    const g = m.get(label) ?? m.set(label, { label, added: 0, bought: 0, discFarmers: 0, bills: 0, value: 0, discount: 0 }).get(label)!;
+    g.added++; g.bills += f.bills; g.value += f.value; g.discount += f.discount;
+    if (f.bills > 0) g.bought++;
+    if (f.discBills > 0) g.discFarmers++;
+  }
+  return [...m.values()].sort((a, b) => (a.label === "Not set" ? 1 : b.label === "Not set" ? -1 : b.added - a.added));
+}
+
+export async function linesFor(farmerWhere: Prisma.Sql, sold: Prisma.Sql): Promise<(FfLine & { fid: number })[]> {
+  const rows = await prisma.$queryRaw<{ fid: number; d: string; ord: string; item: string; cat: string | null; qty: number; uom: string | null; total: number; disc: number; coupon: string | null; store: string | null }[]>(Prisma.sql`
+    SELECT f.id AS fid, to_char(l."soldAt", 'YYYY-MM-DD') d, l."orderNo" ord, l."itemRaw" item, l."mainCategory" cat, l.qty, l.uom,
+           l."totalPrice"::float total, COALESCE(l.discount, 0)::float disc, NULLIF(NULLIF(TRIM(l."invoiceCouponCode"), ''), '0') coupon, s.name store
+    FROM "Farmer" f JOIN "SaleLine" l ON l."farmerId" = f.id LEFT JOIN "Store" s ON s.id = l."storeId"
+    WHERE f.source = 'REAL' AND f.code LIKE 'FARM-NV-%' AND l.source = 'REAL' AND l."soldAt" IS NOT NULL
+      AND l."soldAt" >= (f."createdAt" + interval '330 minutes')::date ${sold} ${farmerWhere}
+    ORDER BY l."soldAt" DESC, l."orderNo", l.id`);
+  return rows.map((r) => ({
+    fid: r.fid, date: r.d, orderNo: r.ord, item: r.item, category: r.cat, qty: Number(r.qty), uom: r.uom,
+    value: Math.round(Number(r.total) * 100) / 100, discount: Math.round(Number(r.disc) * 100) / 100, coupon: r.coupon,
+    store: r.store ? shortStoreName(r.store) || r.store : null,
+  }));
+}
+
