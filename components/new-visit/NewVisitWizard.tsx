@@ -20,6 +20,7 @@ import { VoiceRecorder } from "./VoiceRecorder";
 import type { WizardOptions } from "./field-options";
 import { INITIAL_FORM, type VisitForm, type FarmerLookup } from "./types";
 import { submitVisitAction, lookupFarmerByMobile } from "@/app/actions/new-visit";
+import { CallLink } from "@/components/ClickToCall";
 
 const STEP_LABELS = [
   "Farmer & Location",
@@ -539,6 +540,8 @@ export function NewVisitWizard({
                       {foundFarmer.segmentLabel}
                     </span>
                   )}
+                  <CallLink source="FIELD_VISIT" phone={form.mobile} farmerId={foundFarmer.id}
+                    className="shrink-0 rounded-[10px] bg-[#1565C0] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#0D47A1]">📞 Call</CallLink>
                 </div>
                 <div className="mb-3 grid grid-cols-3 gap-2">
                   {[

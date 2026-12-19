@@ -7,6 +7,7 @@ import { Modal, ModalHeader } from "@/components/interactive";
 import { completeAction, reopenAction, createAction, searchFarmersForAction, addActionComment, getActionComments, type ActionCommentVM } from "@/app/actions/action-registry";
 import { FOLLOWUP_REASONS, type ActionVM, type FarmerPick } from "@/lib/action-constants";
 import type { RoleKey } from "@/lib/roles";
+import { CallLink } from "@/components/ClickToCall";
 
 type Tab = "OPEN" | "OVERDUE" | "DONE" | "ALL";
 const TABS: { key: Tab; label: string }[] = [
@@ -190,7 +191,7 @@ export function ActionRegistry({
                     {a.farmerId
                       ? <Link href={`/farmers/${a.farmerId}`} className="font-semibold text-[#1565C0] hover:underline">{a.farmerName}</Link>
                       : <span className="text-[#9E9E9E]">—</span>}
-                    {a.farmerVillage && <div className="text-[10.5px] text-[#9E9E9E]">{a.farmerVillage}{a.farmerMobile ? ` · ${a.farmerMobile}` : ""}</div>}
+                    {(a.farmerVillage || a.farmerMobile) && <div className="text-[10.5px] text-[#9E9E9E]">{a.farmerVillage}{a.farmerVillage && a.farmerMobile ? " · " : ""}{a.farmerMobile && <CallLink source="ACTION_REGISTRY" phone={a.farmerMobile} farmerId={a.farmerId} actionId={a.id} className="font-semibold text-[#0D47A1] hover:underline">📞 {a.farmerMobile}</CallLink>}</div>}
                   </td>
                   <td className="px-4 py-3 text-[#616161]">{a.storeName || <span className="text-[#BDBDBD]">Unassigned</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-[#616161]">{a.lastVisit ? fmtDate(a.lastVisit) : <span className="text-[#BDBDBD]">No visits</span>}</td>

@@ -4,7 +4,7 @@ export type NavId =
   | "dashboard" | "newVisit" | "visitRepo" | "visitReviews" | "weeklyReports" | "actionRegistry" | "farmers" | "stores" | "mapView"
   | "farmerCluster" | "analytics" | "actions" | "projects" | "campaigns" | "ghoshti"
   | "products" | "movement"
-  | "users" | "salesImport" | "settings" | "audit" | "bugs" | "whatsappInbox";
+  | "users" | "salesImport" | "settings" | "audit" | "bugs" | "whatsappInbox" | "callLogs";
 
 /** A "view" can also be a detail variant of a nav id (for header titles). */
 export type ViewId = NavId | "farmerDetail" | "visitDetail" | "projectDetail" | "ghoshtiDetail" | "training";
@@ -40,6 +40,7 @@ export const SALES_NAV: NavItem[] = [
 
 export const ADMIN_NAV: NavItem[] = [
   { id: "whatsappInbox", label: "WhatsApp Inbox", href: "/whatsapp" },
+  { id: "callLogs", label: "Call Logs", href: "/call-logs" },
   { id: "users", label: "Users", href: "/users" },
   { id: "salesImport", label: "Sales Sync", href: "/imports" },
   { id: "settings", label: "Settings", href: "/settings" },
@@ -102,6 +103,7 @@ export function routeToView(pathname: string): ViewId {
   if (pathname.startsWith("/audit")) return "audit";
   if (pathname.startsWith("/bugs")) return "bugs";
   if (pathname.startsWith("/whatsapp")) return "whatsappInbox";
+  if (pathname.startsWith("/call-logs")) return "callLogs";
   if (pathname.startsWith("/training")) return "training";
   return "analytics"; // Analytics is the home page (Dashboard was merged into it)
 }

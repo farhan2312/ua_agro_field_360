@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ReactNode, type MouseEvent } from "react";
 import { startClickCall } from "@/app/actions/click-call";
+import { showCallNotice } from "@/components/CallNotes";
+import type { CallSource } from "@/lib/call-sources";
 
 /**
  * A phone number / Call button that dials through the ZapSMS click-to-call gateway: the system rings the
  * user's own mobile first and connects them to the farmer when they answer. If click-to-call isn't usable
  * (not configured, or the user has no mobile on their profile) it falls back to the phone's own dialer
- * (tel: link), so tapping a number always does something.
+ * (tel: link), so tapping a number always does something. Every call is saved to the Call Log with its
+ * `source` page, and a notes popup (remarks + follow-up) opens afterwards — see CallNotesHost.
  */
-export function CallLink({ phone, farmerId, campaignId, memberId, className, title, children, stopPropagation }: {
-  phone: string | null | undefined; farmerId?: number | null; campaignId?: number | null; memberId?: number | null;
+export function CallLink({ phone, source, farmerId, campaignId, memberId, actionId, visitId, className, title, children, stopPropagation }: {
+  phone: string | null | undefined; source: CallSource;
+  farmerId?: number | null; campaignId?: number | null; memberId?: number | null; actionId?: number | null; visitId?: number | null;
   className?: string; title?: string; children: ReactNode; stopPropagation?: boolean;
 }) {
   const digits = (phone ?? "").replace(/\D/g, "");
@@ -19,13 +22,6 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
   const india = /^(?:0091|91|0)?([6-9]\d{9})$/.exec(digits);
   const tel = india ? `tel:+91${india[1]}` : digits.length >= 8 ? `tel:+${digits.replace(/^00/, "")}` : null;
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.ok ? 8000 : 10000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   if (!tel) return <span className={className}>{children}</span>;
 
@@ -34,16 +30,14 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
     if (stopPropagation) e.stopPropagation();
     if (busy) return;
     setBusy(true);
-    setToast({ ok: true, text: "Placing the call…" });
+    showCallNotice({ ok: true, text: "Placing the call…" });
     try {
       // Send the number exactly as stored — the server decides whether it's a usable Indian mobile.
-      const r = await startClickCall({ phone: phone ?? "", farmerId, campaignId, memberId });
-      if (r.fallback) {
-        setToast({ ok: false, text: r.message });
-        window.location.href = tel;
-      } else setToast({ ok: r.ok, text: r.message });
+      const r = await startClickCall({ phone: phone ?? "", source, farmerId, campaignId, memberId, actionId, visitId });
+      showCallNotice({ ok: r.ok || !!r.fallback, text: r.message, callId: r.callId, farmerName: r.farmerName, mobile: india?.[1] });
+      if (r.fallback) window.location.href = tel;
     } catch {
-      setToast({ ok: false, text: "Couldn't place the call — opening your phone's dialer." });
+      showCallNotice({ ok: false, text: "Couldn't place the call — opening your phone's dialer." });
       window.location.href = tel;
     } finally {
       setBusy(false);
@@ -51,21 +45,9 @@ export function CallLink({ phone, farmerId, campaignId, memberId, className, tit
   };
 
   return (
-    <>
-      <a href={tel} onClick={onClick} className={`${className ?? ""} ${busy ? "pointer-events-none opacity-60" : ""}`}
-        title={title ?? "Click to call — your phone rings first, then the farmer is connected"} aria-busy={busy}>
-        {children}
-      </a>
-      {toast && typeof document !== "undefined" && createPortal(
-        <div role="status" className="fixed inset-x-0 bottom-5 z-[1000] flex justify-center px-4" onClick={(e) => e.stopPropagation()}>
-          <div className={`flex max-w-[460px] items-start gap-2 rounded-[12px] px-4 py-3 text-[13px] font-medium text-white shadow-lg ${toast.ok ? "bg-[#1B5E20]" : "bg-[#B71C1C]"}`}>
-            <span>{toast.ok ? "📞" : "⚠️"}</span>
-            <span className="flex-1">{toast.text}</span>
-            <button type="button" onClick={() => setToast(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">✕</button>
-          </div>
-        </div>,
-        document.body,
-      )}
-    </>
+    <a href={tel} onClick={onClick} className={`${className ?? ""} ${busy ? "pointer-events-none opacity-60" : ""}`}
+      title={title ?? "Click to call — your phone rings first, then the farmer is connected"} aria-busy={busy}>
+      {children}
+    </a>
   );
 }

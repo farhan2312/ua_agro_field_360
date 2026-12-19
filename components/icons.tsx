@@ -126,6 +126,12 @@ export const NavIcons: Record<NavId, (p: P) => JSX.Element> = {
       <path d="M16 9.94l-1.34-.77a5.63 5.63 0 000-1.34L16 7.06l-1-1.73-1.5.5a5.5 5.5 0 00-1.16-.67L12 3.5H10l-.34 1.66a5.5 5.5 0 00-1.16.67l-1.5-.5-1 1.73 1.34.77a5.63 5.63 0 000 1.34L6 9.94l1 1.73 1.5-.5c.35.28.74.5 1.16.67L10 13.5h2l.34-1.66c.42-.17.81-.39 1.16-.67l1.5.5 1-1.73z" />
     </svg>
   ),
+  callLogs: ({ className }) => (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M3.5 2.5h2.6l1.3 3.3-1.6 1a8 8 0 004.4 4.4l1-1.6 3.3 1.3v2.6a1.5 1.5 0 01-1.5 1.5A11.5 11.5 0 012 4a1.5 1.5 0 011.5-1.5z" />
+      <path d="M11 2.5h4.5M11 5h4.5M11 7.5h3" />
+    </svg>
+  ),
   audit: ({ className }) => (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" className={className}>
       <rect x="3" y="1" width="12" height="16" rx="2" /><rect x="5.5" y="4" width="7" height="1.5" rx="0.5" />

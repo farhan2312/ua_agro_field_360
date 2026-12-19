@@ -275,7 +275,7 @@ export function FieldFarmerSalesCard({ canExport = false }: { canExport?: boolea
                             <td className="px-3 py-1.5">
                               <span className="mr-1 inline-block w-3 text-[10px] text-[#9E9E9E]">{f.bills > 0 ? (isOpen ? "▾" : "▸") : ""}</span>
                               <a href={`/farmers/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-[#1A1C1A] hover:underline">{f.name}</a>
-                              <div className="pl-4 text-[10.5px] text-[#9E9E9E]">{f.mobile ? <CallLink phone={f.mobile} farmerId={f.id} stopPropagation className="text-[#0D47A1] hover:underline">{f.mobile}</CallLink> : "—"}</div>
+                              <div className="pl-4 text-[10.5px] text-[#9E9E9E]">{f.mobile ? <CallLink source="ANALYTICS" phone={f.mobile} farmerId={f.id} stopPropagation className="text-[#0D47A1] hover:underline">{f.mobile}</CallLink> : "—"}</div>
                             </td>
                             <td className="px-3 py-1.5 text-[#424242]">{f.village ?? "—"}<div className="text-[10.5px] text-[#9E9E9E]">{f.district ?? "—"}</div></td>
                             <td className="px-3 py-1.5 text-[#424242]">{f.store ?? "—"}<div className="text-[10.5px] text-[#9E9E9E]">{f.region ?? "—"}</div></td>

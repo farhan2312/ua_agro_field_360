@@ -74,7 +74,7 @@ export function FarmerProfileCard({ farmer }: { farmer: FarmerDetail }) {
             {farmer.village}
             {farmer.village && farmer.district ? ", " : ""}
             {farmer.district}
-            {farmer.mobile ? <> · <CallLink phone={farmer.mobile} farmerId={farmer.id} className="font-semibold text-[#0D47A1] hover:underline">📞 {farmer.mobile}</CallLink></> : ""}
+            {farmer.mobile ? <> · <CallLink source="FARMER_PROFILE" phone={farmer.mobile} farmerId={farmer.id} className="font-semibold text-[#0D47A1] hover:underline">📞 {farmer.mobile}</CallLink></> : ""}
           </div>
         </div>
       </div>

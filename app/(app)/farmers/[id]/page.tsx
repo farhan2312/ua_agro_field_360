@@ -17,6 +17,7 @@ import { CropHistoryCard } from "@/components/farmer-detail/CropHistoryCard";
 import { ConcernsCard } from "@/components/farmer-detail/ConcernsCard";
 import { FarmerClustersCard } from "@/components/farmer-detail/FarmerClustersCard";
 import { ContactTimelineCard } from "@/components/farmer-detail/ContactTimelineCard";
+import { CallHistoryCard } from "@/components/farmer-detail/CallHistoryCard";
 import { getFarmerClusters, getFarmerContactTimeline, type FarmerClusterVM, type ContactEvent } from "@/lib/farmer-360";
 import type { FarmerDetail } from "@/components/farmer-detail/types";
 
@@ -272,6 +273,10 @@ export default async function FarmerDetailPage({
       <div className="mb-[18px] grid grid-cols-1 gap-[18px] lg:grid-cols-[1fr_1.4fr]">
         <FarmerClustersCard clusters={clusters} />
         <ContactTimelineCard events={timeline} />
+      </div>
+
+      <div className="mb-[18px]">
+        <CallHistoryCard farmerId={farmer.id} />
       </div>
 
       {(detail.concerns || detail.issues.length > 0 || isAdmin) && (

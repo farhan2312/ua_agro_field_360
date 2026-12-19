@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { RecCard } from "@/lib/visit-types";
 import { VisitReviewSection } from "./VisitReviewSection";
+import { CallLink } from "@/components/ClickToCall";
 import type { VisitReviewState } from "@/lib/visit-review-types";
 
 export interface VisitDetailData {
@@ -274,7 +275,9 @@ export function VisitDetailView({ data }: { data: VisitDetailData }) {
               <div>
                 <div className="text-[15px] font-bold text-[#1A1C1A]">{data.farmerName || "—"}</div>
                 <div className="text-[11.5px] text-[#9E9E9E] mt-[2px]">
-                  {data.farmerMobile || "No mobile on record"}
+                  {data.farmerMobile
+                    ? <CallLink source="FIELD_VISIT" phone={data.farmerMobile} farmerId={data.farmerId} visitId={data.visitId} className="font-semibold text-[#0D47A1] hover:underline">📞 {data.farmerMobile}</CallLink>
+                    : "No mobile on record"}
                 </div>
               </div>
             </div>

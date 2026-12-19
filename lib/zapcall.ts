@@ -48,7 +48,17 @@ export async function zapClickCall(aparty: string, bparty: string): Promise<Clic
   try {
     const res = await fetch(`${cfg.url}?${q.toString()}`, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(15_000) });
     const raw = (await res.text()).trim().slice(0, 400);
-    // No public spec for the reply — treat a 2xx without an error-sounding body as accepted, and log it raw.
+    // Observed reply: "reqid|callid|code|message" — code 0 = SUCCESS, 12 = API error / low balance,
+    // 4 = company account expired. Anything else: a 2xx without an error-sounding body counts as accepted.
+    const parts = /^\d+\|[^|]*\|(\d+)\|(.*)$/.exec(raw);
+    if (parts) {
+      if (res.ok && parts[1] === "0") return { ok: true, reqId, raw };
+      const msg = parts[2].trim();
+      const friendly = /low balance/i.test(msg) ? "the calling account is out of balance — please tell the admin to recharge ZapSMS."
+        : /expired/i.test(msg) ? "the calling account has expired — please tell the admin to renew ZapSMS."
+        : msg || `gateway code ${parts[1]}`;
+      return { ok: false, reqId, raw, error: friendly };
+    }
     const bad = /(error|fail|invalid|denied|insufficient|wrong|unauthori[sz]ed|not\s+allowed|expired|blocked)/i.test(raw);
     if (!res.ok || bad) return { ok: false, reqId, raw, error: raw || `Gateway returned HTTP ${res.status}.` };
     return { ok: true, reqId, raw };

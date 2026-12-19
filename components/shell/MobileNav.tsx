@@ -37,6 +37,7 @@ const SHORT: Record<NavId, string> = {
   movement: "Stock",
   users: "Users",
   whatsappInbox: "WhatsApp",
+  callLogs: "Calls",
   salesImport: "Import",
   settings: "Settings",
   audit: "Audit",

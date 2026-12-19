@@ -22,6 +22,7 @@ export const EMPLOYEE_CODE_COLUMNS: [table: string, code: string, name: string |
   ["GhoshtiAttendee", "recordedByCode", "recordedByName"],
   ["Bug", "reporterCode", "reporter"],
   ["SmsLog", "sentByCode", "sentByName"], ["WhatsAppLog", "sentByCode", "sentByName"], ["WhatsAppMessage", "sentByCode", "sentByName"],
+  ["CallLog", "callerCode", "callerName"],
 ];
 
 const q = (id: string) => Prisma.raw(`"${id}"`);

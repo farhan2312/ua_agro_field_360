@@ -128,6 +128,7 @@ export const NAV_VISIBILITY: Record<string, (r: RoleKey) => boolean> = {
   movement: (r) => r === "regional" || r === "central" || r === "sysadmin",
   users: (r) => r === "central" || r === "sysadmin",
   whatsappInbox: (r) => r === "sysadmin", // WhatsApp inbox — system admins only
+  callLogs: (r) => r === "sysadmin" || r === "central", // every call to a farmer — admins only
   salesImport: (r) => r === "sysadmin",
   settings: (r) => r === "sysadmin",
   bugs: (r) => r === "sysadmin",
@@ -218,6 +219,8 @@ export function viewTitle(
       return ["Audit Log", "System activity & data changes"];
     case "whatsappInbox":
       return ["WhatsApp Inbox", "Everyone who has messaged the official number"];
+    case "callLogs":
+      return ["Call Logs", "Every call to a farmer — who called, when, from where, and what was said"];
     case "bugs":
       return ["Issue Tracker", "Reports filed through the portal · triage & resolve"];
     case "training":

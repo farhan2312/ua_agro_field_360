@@ -206,6 +206,7 @@ model Farmer {
   saleLines SaleLine[]
   visits    Visit[]
   actions   Action[]
+  callLogs  CallLog[]
 
   @@index([storeCode])
   @@index([storeId])
@@ -1186,5 +1187,43 @@ model Bug {
   updatedAt    DateTime  @updatedAt @default(now())
 
   @@index([status])
+  @@index([createdAt])
+}
+
+/// One call to a farmer from Field360 (click-to-call via ZapSMS, or the phone's own dialer as a fallback).
+/// Farmer-wise and officer-wise calling history; remarks + follow-up are entered in the popup after the call.
+model CallLog {
+  id               Int       @id @default(autoincrement())
+  farmerId         Int?
+  farmer           Farmer?   @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  farmerName       String? // snapshot at call time
+  mobile           String // the number dialled (10-digit)
+  source           String // CAMPAIGN | FARMER_PROFILE | FIELD_VISIT | ACTION_REGISTRY | ANALYTICS | LEGACY
+  campaignId       Int?
+  memberId         Int?
+  actionId         Int?
+  visitId          Int?
+  storeId          Int? // the farmer's home store at call time (role scoping)
+  userId           Int?
+  callerName       String?
+  callerCode       String?
+  callerMobile     String? // the employee phone the gateway rang
+  status           String // ACCEPTED (gateway placed it) | FAILED | DIALER (opened the phone's own dialer)
+  reqId            String?
+  gatewayReply     String?
+  error            String?
+  remarks          String?
+  followUp         String? // NONE | CALL_AGAIN | VISIT | OTHER
+  followUpDate     DateTime?
+  followUpActionId Int? // Action Registry task created from the follow-up date
+  remarksAt        DateTime?
+  remarksBy        String?
+  createdAt        DateTime  @default(now())
+
+  @@index([farmerId, createdAt])
+  @@index([callerCode, createdAt])
+  @@index([userId, createdAt])
+  @@index([storeId, createdAt])
+  @@index([campaignId])
   @@index([createdAt])
 }
